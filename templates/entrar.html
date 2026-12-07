@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrar · Seguimiento de clientes</title>
+<meta name="theme-color" content="#1c1b19">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c1b19'/%3E%3Cpath d='M9 23V9m7 14V13m7 10V6' stroke='%23d4a017' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ef,#151412);--panel:light-dark(#fff,#1f1d1a);--ink:light-dark(#1c1b19,#ece8df);--muted:light-dark(#625f59,#a8a299);--line:light-dark(#dedad2,#34312c);--fill:#d4a017;--bad:light-dark(#b42318,#f08a7e)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#1c1b19;color:var(--ink);font:16px/1.5 "Inter",system-ui,sans-serif;display:grid;place-items:center;padding:24px 16px}
+main{width:min(100%,400px);background:var(--panel);border-radius:20px;padding:28px 24px;display:grid;gap:18px}
+small{color:#8f6700;font-weight:600;font-size:13px}
+h1{font:800 30px/1.1 "Archivo",system-ui,sans-serif;margin:4px 0 0}
+p{margin:0;color:var(--muted);font-size:15px}
+label{font-weight:600;display:block;margin-bottom:6px}
+input{width:100%;min-height:52px;padding:10px 14px;font:inherit;font-size:18px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input:focus{outline:none;border-color:var(--fill)}
+button{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--fill);color:#1c1b19;font:700 17px "Inter",system-ui,sans-serif;cursor:pointer}
+.err{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <div><small>Ventas · Chalatenango</small><h1>Seguimiento de clientes</h1></div>
+  <p>Escribe la clave que te dio tu Team Leader. La sesión queda abierta 30 días en este dispositivo.</p>
+  <form method="post" action="/entrar">
+    <label for="clave">Clave</label>
+    <input id="clave" name="clave" type="password" autocomplete="current-password" required autofocus>
+    {% if error %}<p class="err" role="alert" style="margin-top:8px">{{ error }}</p>{% endif %}
+    <div style="margin-top:14px"><button>Entrar</button></div>
+  </form>
+</main>
+</body>
+</html>

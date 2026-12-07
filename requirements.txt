@@ -1,0 +1,5 @@
+# Dependencias para publicar en Railway (servidor Linux con PostgreSQL).
+Flask>=3.1,<4
+gunicorn>=23.0
+psycopg[binary]>=3.2,<4
+tzdata>=2025.2

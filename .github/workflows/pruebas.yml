@@ -1,0 +1,35 @@
+# Pruebas de la app de Seguimiento de clientes: con SQLite y con PostgreSQL (como en Railway).
+name: Seguimiento
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pruebas
+          POSTGRES_PASSWORD: pruebas
+          POSTGRES_DB: pruebas
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pruebas" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyflakes
+      - run: python -m pyflakes app.py wsgi.py tests
+      - name: Pruebas con SQLite y PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgresql://pruebas:pruebas@localhost:5432/pruebas
+        run: python tests/test_app.py
