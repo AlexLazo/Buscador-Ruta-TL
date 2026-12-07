@@ -125,7 +125,8 @@ main{padding-block:20px 56px}
 .nota{font-size:13.5px;color:var(--muted)}
 .acciones{display:flex;gap:8px;flex-wrap:wrap}
 textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft)}
-@media(max-width:560px){.clave{grid-template-columns:repeat(2,minmax(0,1fr))}.per{grid-template-columns:1fr}.per .acc{justify-content:start}}
+.clave.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:560px){.clave:not(.c3){grid-template-columns:repeat(2,minmax(0,1fr))}.per{grid-template-columns:1fr}.per .acc{justify-content:start}}
 </style>
 
 <style>
@@ -165,13 +166,13 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .rc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .rc .h b{font:700 20px var(--fm)}.rc .h span{font-size:13px;color:var(--muted);text-align:right}
 .rc .q{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.rc .q div{display:grid}.rc .q b{font:700 16px var(--fm);white-space:nowrap}.rc .q span{font-size:12px;color:var(--muted)}
+.rc .q.q3{grid-template-columns:repeat(3,minmax(0,1fr))}.rc .q div{display:grid}.rc .q b{font:700 16px var(--fm);white-space:nowrap}.rc .q span{font-size:12px;color:var(--muted)}
 .rc .oc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:13px;color:var(--muted)}
 .rc .oc .barra{grid-column:1/-1}
 </style>
 <section class="view" id="v-rutas" hidden>
   <div class="sec"><h2>Rutas del día</h2><p class="mut" id="rutasSub"></p></div>
-  <div class="ctl"><input id="fr" type="search" placeholder="Filtrar por ruta, RTI o vehículo" aria-label="Filtrar rutas"><select id="ord" aria-label="Ordenar rutas"><option value="cod">Por código</option><option value="oc">Menor ocupación</option><option value="cj">Más cajas</option><option value="cl">Más clientes</option><option value="fin">Terminan más tarde</option></select></div>
+  <div class="ctl"><input id="fr" type="search" placeholder="Filtrar por ruta, RTI o vehículo" aria-label="Filtrar rutas"><select id="ord" aria-label="Ordenar rutas"><option value="cod">Por código</option>{% if rol == 'admin' %}<option value="oc">Menor ocupación</option>{% endif %}<option value="cj">Más cajas</option><option value="cl">Más clientes</option><option value="fin">Terminan más tarde</option></select></div>
   <div class="grid" id="rutasGrid"></div>
 </section>
 
@@ -246,7 +247,7 @@ const numv=v=>{if(typeof v==='number')return v;const n=parseFloat(String(v??'').
 const hm=m=>m==null?'—':pad(Math.floor(m/60)%24)+':'+pad(m%60);
 const dur=m=>m==null?'—':Math.floor(m/60)+' h '+pad(m%60)+' min';
 const fmtN=(n,d=0)=>n==null?'—':n.toLocaleString('es-SV',{minimumFractionDigits:d,maximumFractionDigits:d});
-const ROL=document.body.dataset.rol;
+const ROL=document.body.dataset.rol,ADM=ROL==='admin';
 let S={fechas:[],cur:null,plan:null,rtis:[],bdr:[],maestro:{},files:{},log:[]},D=null,falla=false;
 
 /* ---------- fechas y horas ---------- */
@@ -359,8 +360,8 @@ function derive(){
   const byBdr={};for(const c in byCode){const sp=(S.maestro||{})[c];if(sp)for(const s of byCode[c])(byBdr[sp]||(byBdr[sp]=[])).push(s)}
   D={p,byRoute,byCode,tot,rti,bdr,routes,byBdr};
 }
-function estado(s){if(!esHoy()||s.a==null)return null;const n=ahora(),fin=s.s??s.a;if(n<s.a){const f=s.a-n;return{c:'p-pen',t:'Por llegar · en '+(f>=60?Math.floor(f/60)+' h '+pad(f%60)+' min':f+' min')}}if(n<=fin)return{c:'p-now',t:'En su ventana ahora'};return{c:'p-ok',t:'Ya debió ser atendido'}}
-function avance(r){if(!esHoy())return null;const vis=(D.byRoute[r]||[]).filter(s=>!s.L);if(!vis.length)return null;const n=ahora();const done=vis.filter(s=>(s.s??s.a)<n).length;return{done,tot:vis.length}}
+function estado(s){if(!ADM||!esHoy()||s.a==null)return null;const n=ahora(),fin=s.s??s.a;if(n<s.a){const f=s.a-n;return{c:'p-pen',t:'Por llegar · en '+(f>=60?Math.floor(f/60)+' h '+pad(f%60)+' min':f+' min')}}if(n<=fin)return{c:'p-now',t:'En su ventana ahora'};return{c:'p-ok',t:'Ya debió ser atendido'}}
+function avance(r){if(!ADM||!esHoy())return null;const vis=(D.byRoute[r]||[]).filter(s=>!s.L);if(!vis.length)return null;const n=ahora();const done=vis.filter(s=>(s.s??s.a)<n).length;return{done,tot:vis.length}}
 
 /* ---------- piezas ---------- */
 function persona(rol,x,extra){if(!x)return'';const t=fTel(x.t);return'<div class="per"><div><div class="rol">'+esc(rol)+'</div><div class="nom">'+esc(x.n||'—')+'</div><div class="tel">'+esc(t||'sin teléfono')+(extra?' · '+esc(extra):'')+'</div></div>'+(t?'<div class="acc"><a class="btn wa sm" href="https://wa.me/'+waNum(x.t)+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+'+waNum(x.t)+'">Llamar</a></div>':'')+'</div>'}
@@ -378,7 +379,7 @@ function fichaCliente(code){
     const e=estado(s),rm=D.p.routes[s.r]||{},arr=D.byRoute[s.r],ix=arr.indexOf(s),win=arr.slice(Math.max(0,ix-2),ix+3);
     out.push('<article class="card ficha"><header><div><p class="cod">'+esc(s.c)+'</p><h2>'+esc(s.n)+'</h2><p class="dir">'+esc([s.ci,s.d].filter(Boolean).join(' · '))+'</p></div>'+(e?'<span class="pill '+e.c+'">'+esc(e.t)+'</span>':'<span class="pill p-pen">'+esc(fCorta(S.cur))+'</span>')+'</header>'
     +'<div class="clave"><div><span>Ruta</span><b class="mono">'+esc(s.r)+'</b></div><div><span>Parada</span><b>'+s.k+' <small>de '+D.tot[s.r]+'</small></b></div><div><span>Ventana</span><b class="mono">'+hm(s.a)+'</b><span>sale '+hm(s.s)+'</span></div><div><span>Cajas</span><b>'+fmtN(s.cj)+'</b></div></div>'
-    +'<dl class="datos"><div><dt>Órdenes</dt><dd class="mono">'+esc(s.o||'—')+'</dd></div><div><dt>Peso</dt><dd>'+fmtN(s.p,0)+' kg</dd></div><div><dt>Vehículo</dt><dd><span class="mono">'+esc(s.v)+'</span>'+(rm.t?' · tipo '+esc(rm.t):'')+'</dd></div></dl>'
+    +'<dl class="datos"><div><dt>Órdenes</dt><dd class="mono">'+esc(s.o||'—')+'</dd></div>'+(ADM?'<div><dt>Peso</dt><dd>'+fmtN(s.p,0)+' kg</dd></div>':'')+'<div><dt>Vehículo</dt><dd><span class="mono">'+esc(s.v)+'</span>'+(rm.t?' · tipo '+esc(rm.t):'')+'</dd></div></dl>'
     +(D.rti[s.r]?persona('RTI de distribución · '+s.r,D.rti[s.r]):'<p class="nota">La ruta '+esc(s.r)+' no está en la base de RTIs cargada.</p>')
     +bdrHtml
     +'<ol class="road">'+win.map(x=>stopLi(x,x===s)).join('')+'</ol>'
@@ -401,7 +402,7 @@ async function llenarOtros(){
   }catch(e){}
 }
 function stopLi(s,sel){
-  const n=esHoy()?ahora():null,past=n!=null&&(s.s??s.a)<n,cur=n!=null&&s.a<=n&&n<=(s.s??s.a);
+  const n=ADM&&esHoy()?ahora():null,past=n!=null&&(s.s??s.a)<n,cur=n!=null&&s.a<=n&&n<=(s.s??s.a);
   if(s.L)return'<li class="lunch'+(past?' past':'')+'"><div class="row"><time>'+hm(s.a)+'</time><span class="k">·</span><span>Almuerzo hasta '+hm(s.s)+'</span><span></span></div></li>';
   return'<li class="'+(sel?'sel':cur?'cur':past?'past':'')+'"><a class="row" href="#cliente-'+esc(s.c)+'"><time>'+hm(s.a)+'</time><span class="k">'+s.k+'</span><span class="nm">'+esc(s.n)+'<span class="sb">'+esc(s.c)+' · '+esc(s.ci)+' · sale '+hm(s.s)+'</span></span><span class="cj">'+fmtN(s.cj)+' <small>cj</small></span></a></li>';
 }
@@ -416,7 +417,7 @@ function renderHeader(){
   if(!D){pl.textContent=falla?'Sin conexión':'Sin planificación cargada';cif.hidden=true;return}
   pl.innerHTML=(ds.length>1?'<label for="planSel">Plan</label><select id="planSel">'+ds.slice(0,60).map(d=>'<option value="'+esc(d)+'"'+(d===S.cur?' selected':'')+'>'+esc(fLarga(d))+'</option>').join('')+'</select>':'<span>Plan del '+esc(fLarga(S.cur))+'</span>')+(D.p.loaded?'<span>· cargado '+esc(D.p.loaded.slice(11)||D.p.loaded)+'</span>':'');
   const vis=D.p.stops.filter(s=>!s.L),k=Object.fromEntries(D.p.kpi);
-  const items=[['Rutas',fmtN(D.routes.length)],['Clientes',fmtN(new Set(vis.map(s=>s.c)).size)],['Cajas',fmtN(vis.reduce((a,s)=>a+(s.cj||0),0))],['Ocupación',k['Ocupación']||'—'],['HL',k['HL']||fmtN(D.routes.reduce((a,r)=>a+(r.hl||0),0),1)],['Tiempo prom.',k['% tiempo']||'—']];
+  const items=[['Rutas',fmtN(D.routes.length)],['Clientes',fmtN(new Set(vis.map(s=>s.c)).size)],['Cajas',fmtN(vis.reduce((a,s)=>a+(s.cj||0),0))],].concat(ADM?[['Ocupación',k['Ocupación']||'—'],['HL',k['HL']||fmtN(D.routes.reduce((a,r)=>a+(r.hl||0),0),1)],['Tiempo prom.',k['% tiempo']||'—']]:[]);
   cif.innerHTML=items.map(([a,b])=>'<div><b>'+esc(b)+'</b><span>'+esc(a)+'</span></div>').join('');cif.hidden=false;
 }
 function renderBuscar(){
@@ -432,22 +433,22 @@ function renderBuscar(){
 }
 function renderRutas(){
   const g=$('#rutasGrid');if(!D){g.innerHTML=sinDatos();$('#rutasSub').textContent='';return}
-  $('#rutasSub').textContent=fLarga(S.cur)+(esHoy()?' · avance estimado por horario':'');
+  $('#rutasSub').textContent=fLarga(S.cur)+(ADM&&esHoy()?' · avance estimado por horario':'');
   const f=norm($('#fr').value),o=$('#ord').value;
   let list=D.routes.filter(r=>!f||norm(r.r+' '+(D.rti[r.r]?.n||'')+' '+r.v).includes(f));
   const by={oc:(a,b)=>(a.cw??9)-(b.cw??9),cj:(a,b)=>b.cjs-a.cjs,cl:(a,b)=>b.n-a.n,fin:(a,b)=>(b.fin??0)-(a.fin??0)}[o];if(by)list=list.slice().sort(by);
-  g.innerHTML=list.length?list.map(r=>{const rt=D.rti[r.r],oc=r.cw!=null?Math.round(r.cw*100):null,av=avance(r.r);return'<a class="rc" href="#ruta-'+esc(r.r)+'"><div class="h"><b>'+esc(r.r)+'</b><span>'+esc(rt?rt.n:'RTI no registrado')+'<br>'+esc(r.v)+(r.t?' · tipo '+esc(r.t):'')+'</span></div><div class="q"><div><b>'+r.n+'</b><span>clientes</span></div><div><b>'+fmtN(r.cjs)+'</b><span>cajas</span></div><div><b>'+fmtN(r.km,0)+'</b><span>km</span></div><div><b>'+hm(r.ini)+'</b><span>a '+hm(r.fin)+'</span></div></div>'+(oc!=null?'<div class="oc"><span>Ocupación '+oc+'% · '+fmtN(r.pp,0)+' de '+fmtN(r.pm,0)+' kg</span><span>'+(r.tr!=null?dur(r.tr):'')+'</span><div class="barra'+(oc<70?' low':'')+'"><i style="width:'+Math.min(100,oc)+'%"></i></div></div>':'')+(av?'<div class="oc"><span>Va por la parada '+Math.min(av.done+1,av.tot)+' de '+av.tot+' (estimado)</span><span>'+Math.round(av.done/av.tot*100)+'%</span><div class="barra"><i style="width:'+Math.round(av.done/av.tot*100)+'%;background:var(--ok)"></i></div></div>':'')+'</a>'}).join(''):'<p class="mut">Ninguna ruta coincide con el filtro.</p>';
+  g.innerHTML=list.length?list.map(r=>{const rt=D.rti[r.r],oc=ADM&&r.cw!=null?Math.round(r.cw*100):null,av=avance(r.r);return'<a class="rc" href="#ruta-'+esc(r.r)+'"><div class="h"><b>'+esc(r.r)+'</b><span>'+esc(rt?rt.n:'RTI no registrado')+'<br>'+esc(r.v)+(r.t?' · tipo '+esc(r.t):'')+'</span></div><div class="q'+(ADM?'':' q3')+'"><div><b>'+r.n+'</b><span>clientes</span></div><div><b>'+fmtN(r.cjs)+'</b><span>cajas</span></div>'+(ADM?'<div><b>'+fmtN(r.km,0)+'</b><span>km</span></div>':'')+'<div><b>'+hm(r.ini)+'</b><span>a '+hm(r.fin)+'</span></div></div>'+(oc!=null?'<div class="oc"><span>Ocupación '+oc+'% · '+fmtN(r.pp,0)+' de '+fmtN(r.pm,0)+' kg</span><span>'+(r.tr!=null?dur(r.tr):'')+'</span><div class="barra'+(oc<70?' low':'')+'"><i style="width:'+Math.min(100,oc)+'%"></i></div></div>':'')+(av?'<div class="oc"><span>Va por la parada '+Math.min(av.done+1,av.tot)+' de '+av.tot+' (estimado)</span><span>'+Math.round(av.done/av.tot*100)+'%</span><div class="barra"><i style="width:'+Math.round(av.done/av.tot*100)+'%;background:var(--ok)"></i></div></div>':'')+'</a>'}).join(''):'<p class="mut">Ninguna ruta coincide con el filtro.</p>';
 }
 function roadText(r){const rt=D.rti[r],m=D.routes.find(x=>x.r===r)||{};return['Roadmap '+r+' · '+fLarga(S.cur),rt?'RTI: '+rt.n+' · '+fTel(rt.t)+' · '+(m.v||''):'Vehículo: '+(m.v||''),D.tot[r]+' clientes · '+fmtN(m.cjs)+' cajas',''].concat((D.byRoute[r]||[]).map(s=>s.L?'— '+hm(s.a)+' Almuerzo hasta '+hm(s.s):pad(s.k)+'. '+hm(s.a)+' '+s.n+' ('+s.c+') · '+fmtN(s.cj)+' cj')).join('\n')}
 function renderRuta(r){
   const v=$('#v-ruta');if(!D){v.innerHTML=sinDatos();return}
   const m=D.routes.find(x=>x.r===r);if(!m){v.innerHTML='<a class="volver" href="#rutas">← Rutas</a><div class="card vacio"><h2>La ruta '+esc(r)+' no está en el plan del '+esc(fCorta(S.cur))+'</h2></div>';return}
-  const arr=D.byRoute[r]||[],oc=m.cw!=null?Math.round(m.cw*100):null,av=avance(r);
+  const arr=D.byRoute[r]||[],oc=ADM&&m.cw!=null?Math.round(m.cw*100):null,av=avance(r);
   let li=arr.map(s=>stopLi(s,false));
   if(esHoy()){const n=ahora();let pos=arr.findIndex(s=>s.a>n);if(pos<0)pos=arr.length;if(arr.length&&n>=arr[0].a-60)li.splice(pos,0,'<li class="ahora" aria-label="Hora actual"><span data-t="Ahora '+hm(n)+'"></span></li>')}
   v.innerHTML='<a class="volver" href="#rutas">← Rutas</a><div class="card rhead"><div class="sec"><h2>'+esc(r)+'</h2><span class="mut">'+esc(fLarga(S.cur))+'</span></div>'
-  +'<div class="clave"><div><span>Clientes</span><b>'+m.n+'</b></div><div><span>Cajas</span><b>'+fmtN(m.cjs)+'</b></div><div><span>Horario</span><b class="mono">'+hm(m.ini)+'</b><span>a '+hm(m.fin)+'</span></div><div><span>Km</span><b>'+fmtN(m.km,1)+'</b></div></div>'
-  +'<dl class="datos"><div><dt>Vehículo</dt><dd><span class="mono">'+esc(m.v)+'</span>'+(m.t?' · tipo '+esc(m.t):'')+'</dd></div><div><dt>Peso plan</dt><dd>'+fmtN(m.pp,0)+' de '+fmtN(m.pm,0)+' kg</dd></div><div><dt>Tiempo de ruta</dt><dd>'+dur(m.tr)+'</dd></div><div><dt>HL</dt><dd>'+fmtN(m.hl,2)+'</dd></div></dl>'
+  +'<div class="clave'+(ADM?'':' c3')+'"><div><span>Clientes</span><b>'+m.n+'</b></div><div><span>Cajas</span><b>'+fmtN(m.cjs)+'</b></div><div><span>Horario</span><b class="mono">'+hm(m.ini)+'</b><span>a '+hm(m.fin)+'</span></div>'+(ADM?'<div><span>Km</span><b>'+fmtN(m.km,1)+'</b></div>':'')+'</div>'
+  +'<dl class="datos"><div><dt>Vehículo</dt><dd><span class="mono">'+esc(m.v)+'</span>'+(m.t?' · tipo '+esc(m.t):'')+'</dd></div>'+(ADM?'<div><dt>Peso plan</dt><dd>'+fmtN(m.pp,0)+' de '+fmtN(m.pm,0)+' kg</dd></div><div><dt>Tiempo de ruta</dt><dd>'+dur(m.tr)+'</dd></div><div><dt>HL</dt><dd>'+fmtN(m.hl,2)+'</dd></div>':'')+'</dl>'
   +(oc!=null?'<div><p class="nota" style="margin-bottom:4px">Ocupación '+oc+'%'+(oc<70?' · baja':'')+'</p><div class="barra'+(oc<70?' low':'')+'"><i style="width:'+Math.min(100,oc)+'%"></i></div></div>':'')
   +(av?'<p class="nota">Según el horario, debería ir por la parada '+Math.min(av.done+1,av.tot)+' de '+av.tot+'.</p>':'')
   +(D.rti[r]?persona('RTI de distribución',D.rti[r]):'<p class="nota">Esta ruta no está en la base de RTIs cargada.</p>')

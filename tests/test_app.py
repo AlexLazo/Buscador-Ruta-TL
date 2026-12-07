@@ -53,9 +53,11 @@ def probar(url):
     assert r["rol"] == "equipo" and r["plan"] is None
     assert c.post("/api/cargar", json={"plans": [PLAN]}, headers=H).status_code == 403   # equipo no carga
     assert b"data-tab=\"cargar\"" not in c.get("/").data
+    assert b"Menor ocupaci" not in c.get("/").data                  # Ventas no ve indicadores de Distribución
 
     c2 = a.test_client()
     entrar(c2, "clave-admin")
+    assert b"Menor ocupaci" in c2.get("/").data
     assert c2.post("/api/cargar", json={"plans": [PLAN]}).status_code == 403             # falta cabecera
     r = c2.post("/api/cargar", headers=H, json={
         "plans": [PLAN],
