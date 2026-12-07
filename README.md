@@ -31,7 +31,7 @@ equipo lo ve. Cargar otra vez la misma fecha la reemplaza. El historial de días
 2. En el mismo proyecto: **+ New › Database › Add PostgreSQL**.
 3. En el servicio web › **Variables** (ver `variables_railway_ejemplo.txt`):
    - `DATABASE_URL` → **Add Reference › Postgres › DATABASE_URL** (queda `${{Postgres.DATABASE_URL}}`)
-   - `SECRET_KEY`, `CLAVE_ADMIN`, `CLAVE_EQUIPO`
+   - `CLAVE_ADMIN`, `CLAVE_EQUIPO` (`SECRET_KEY` es opcional: si falta, la app genera una y la guarda en la base)
 4. **Settings › Networking › Generate Domain**.
 5. Recomendado: en el servicio Postgres › **Backups**, activa los respaldos automáticos.
 

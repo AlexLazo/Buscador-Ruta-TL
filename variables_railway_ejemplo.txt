@@ -2,7 +2,8 @@
 # DATABASE_URL es obligatoria y debe ser una REFERENCIA a la base PostgreSQL del mismo proyecto:
 #   Variables > New Variable > Add Reference > Postgres > DATABASE_URL   (queda como ${{Postgres.DATABASE_URL}})
 DATABASE_URL=${{Postgres.DATABASE_URL}}
-SECRET_KEY=una-cadena-larga-y-aleatoria
+# SECRET_KEY es opcional: si no la pones, la app genera una y la guarda en la base.
+# SECRET_KEY=una-cadena-larga-y-aleatoria
 # Clave de quien carga los archivos (Team Leader) y clave de consulta para el equipo (BDR, supervisores).
 CLAVE_ADMIN=elige-una-clave-larga
 CLAVE_EQUIPO=otra-clave-para-el-equipo

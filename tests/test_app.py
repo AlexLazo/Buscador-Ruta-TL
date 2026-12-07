@@ -114,16 +114,31 @@ def probar_candado():
             modulo.create_app()
             raise AssertionError("debió fallar sin DATABASE_URL")
         except RuntimeError as e:
-            assert "DATABASE_URL" in str(e)
+            assert "DATABASE_URL" in str(e) and "CLAVE_ADMIN" in str(e)   # avisa todo lo que falta de una vez
     finally:
         os.environ.pop("RAILWAY_ENVIRONMENT")
         os.environ.pop("SECRET_KEY")
     print("OK · candado de PostgreSQL")
 
 
+def probar_llave(url):
+    """Sin SECRET_KEY: la app genera una, la guarda en PostgreSQL y la reutiliza en cada arranque."""
+    if url.startswith("postgres"):
+        import psycopg
+        with psycopg.connect(url) as cn:
+            cn.execute("DROP TABLE IF EXISTS seg_config")
+    k1 = modulo.llave_guardada(url)
+    k2 = modulo.llave_guardada(url)
+    assert k1 == k2 and len(k1) >= 48
+    print("OK · SECRET_KEY guardada en la base")
+
+
 if __name__ == "__main__":
     probar_candado()
     with tempfile.TemporaryDirectory() as tmp:
         probar("sqlite:///" + os.path.join(tmp, "p.db"))
+    with tempfile.TemporaryDirectory() as tmp:
+        probar_llave("sqlite:///" + os.path.join(tmp, "k.db"))
     if os.environ.get("TEST_DATABASE_URL"):
         probar(os.environ["TEST_DATABASE_URL"])
+        probar_llave(os.environ["TEST_DATABASE_URL"])

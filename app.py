@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import sqlite3
 import time
 from datetime import datetime, timedelta
@@ -137,6 +138,20 @@ def crear_esquema():
     cn.commit()
 
 
+def llave_guardada(url):
+    """Sin SECRET_KEY en las variables: genera una al azar la primera vez y la guarda en la base, para que las
+    sesiones sigan valiendo después de cada despliegue."""
+    cn = Conexion(url)
+    try:
+        cn.q("CREATE TABLE IF NOT EXISTS seg_config (clave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+        cn.q("INSERT INTO seg_config (clave, valor) VALUES ('secret_key', ?) ON CONFLICT (clave) DO NOTHING",
+             (secrets.token_urlsafe(48),))
+        cn.commit()
+        return cn.uno("SELECT valor FROM seg_config WHERE clave = 'secret_key'")["valor"]
+    finally:
+        cn.cerrar()
+
+
 def anotar(accion, detalle=""):
     db().q("INSERT INTO seg_bitacora (cuando, rol, accion, detalle) VALUES (?, ?, ?, ?)",
            (ahora(), g.get("rol"), accion, detalle[:500]))
@@ -193,15 +208,17 @@ def create_app(config=None):
         app.config.update(config)
 
     if publicado and not app.config.get("TESTING"):
-        if app.config["SECRET_KEY"] == DESARROLLO:
-            raise RuntimeError("Define la variable SECRET_KEY en Railway (servicio web > Variables).")
+        faltan = []
         if not app.config["DATABASE_URL"].startswith(("postgres://", "postgresql://")):
             # Sin PostgreSQL se usaría un SQLite dentro del contenedor, que Railway borra en cada despliegue.
-            raise RuntimeError("Falta DATABASE_URL con la base PostgreSQL. En Railway: servicio web > Variables > "
-                               "New Variable > Add Reference > Postgres > DATABASE_URL. Sin ella los datos se pierden "
-                               "en cada despliegue.")
+            faltan.append("DATABASE_URL (New Variable > Add Reference > Postgres > DATABASE_URL; "
+                          "si no aparece Postgres, primero + New > Database > PostgreSQL)")
         if not app.config["CLAVE_ADMIN"]:
-            raise RuntimeError("Define la variable CLAVE_ADMIN en Railway (clave para cargar archivos).")
+            faltan.append("CLAVE_ADMIN (tu clave para cargar archivos)")
+        if faltan:
+            raise RuntimeError("Faltan variables en Railway (servicio web > Variables): " + " | ".join(faltan))
+        if app.config["SECRET_KEY"] == DESARROLLO:
+            app.config["SECRET_KEY"] = llave_guardada(app.config["DATABASE_URL"])
         from werkzeug.middleware.proxy_fix import ProxyFix
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
