@@ -64,6 +64,7 @@ nav.tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--fill)}
 <nav class="tabs" aria-label="Secciones"><div class="w">
   <a href="#buscar" data-tab="buscar">Buscar</a>
   <a href="#rutas" data-tab="rutas">Rutas</a>
+  <a href="#bdr" data-tab="bdr">BDR</a>
   <a href="#equipo" data-tab="equipo">Equipo</a>
   {% if rol == 'admin' %}<a href="#cargar" data-tab="cargar">Cargar</a>{% endif %}
 </div></nav>
@@ -184,6 +185,23 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .ppl .acc{display:flex;gap:6px}
 @media(max-width:480px){.ppl li{grid-template-columns:64px minmax(0,1fr)}.ppl .acc{grid-column:2}}
 </style>
+<style>
+.bdrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.bc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;color:inherit;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:64px}
+.bc:hover{border-color:var(--fill)}
+.bc .nm{font-weight:700;line-height:1.25}.bc .sp{font:700 13px var(--fm);color:var(--gold)}
+.bc .n{font:800 22px/1 var(--fd);text-align:right;font-variant-numeric:tabular-nums}.bc .n small{display:block;font:500 12px var(--fb);color:var(--muted)}
+.bc.cero .n{color:var(--muted)}
+.rg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;background:var(--dark);color:#f4f1ea;border-radius:14px 14px 0 0}
+.rg b{font:700 18px var(--fm)}.rg .sb{font-size:13px;color:#cfc9bd}.rg .acc{display:flex;gap:6px}
+.rg+.road{border-radius:0 0 16px 16px;border-top:0}
+.sabana{display:grid;gap:0}.sabana+.sabana{margin-top:14px}
+@media(max-width:480px){.rg{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-bdr" hidden>
+  <div id="bdrBox"></div>
+</section>
+
 <section class="view" id="v-equipo" hidden>
   <div class="sec"><h2>Equipo</h2><p class="mut">Ventas (BDR) y distribución (RTIs)</p></div>
   <div class="ctl"><input id="fe" type="search" placeholder="Buscar por nombre o ruta" aria-label="Buscar en el equipo"></div>
@@ -300,8 +318,8 @@ function parsePlan(rows,hi,fname){
   return {kind:'plan',plans:list};
 }
 function parsePeople(rows,hi,map){const h=rows[hi].map(norm),ix={};for(const k in map){ix[k]=h.findIndex(x=>map[k].some(n=>x===n||x.startsWith(n+' ')))}const out=[];for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const r=txt(g(row,ix.r));if(!r||norm(r)===h[ix.r])continue;const o={};for(const k in ix)o[k]=txt(g(row,ix[k]));o.r=r.toUpperCase();out.push(o)}return out}
-function parseMaestro(rows,hi){const h=rows[hi].map(norm);const cc=h.findIndex(x=>/^(COD(IGO)?[ _.]*)?CLIENTE$|^COD[ _.]*CLI/.test(x));if(cc<0)return null;const body=rows.slice(hi+1,hi+400);let rc=-1;h.forEach((x,k)=>{if(rc>=0||k===cc)return;const vals=body.map(r=>txt((r||[])[k])).filter(Boolean);if(vals.length&&vals.filter(v=>/^SP\d/i.test(v)).length/vals.length>.5)rc=k});if(rc<0)return null;const map={};let n=0;for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const c=ckey(g(row,cc)),r=txt(g(row,rc)).toUpperCase();if(c&&/^SP/.test(r)){map[c]=r;n++}}return n?{kind:'maestro',map,n}:null}
-function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI/.test(x)));if(i>=0){const m=parseMaestro(rows,i);if(m)out.push(m)}}return out}
+function parseMaestro(rows,hi){const h=rows[hi].map(norm);const cc=h.findIndex(x=>/^(COD(IGO)?[ _.]*|NO\.? ?|ID[ _]?)?CLIENTES?$|^COD[ _.]*CLI|^CLIENTE[ _]?(COD|SAP|ID)|^SOLICITANTE$|^CUSTOMER/.test(x));if(cc<0)return null;const body=rows.slice(hi+1,hi+400);let rc=-1;h.forEach((x,k)=>{if(rc>=0||k===cc)return;const vals=body.map(r=>txt((r||[])[k])).filter(Boolean);if(vals.length&&vals.filter(v=>/^SP\d/i.test(v)).length/vals.length>.5)rc=k});if(rc<0)return null;const map={};let n=0;for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const c=ckey(g(row,cc)),r=txt(g(row,rc)).toUpperCase();if(c&&/^SP/.test(r)){map[c]=r;n++}}return n?{kind:'maestro',map,n}:null}
+function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER/.test(x)));if(i>=0){const m=parseMaestro(rows,i);if(m){out.push(m);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
 
 async function handleFiles(files){
   const box=$('#msg'),lines=[],pay={plans:[]};let ultima=null;
@@ -338,7 +356,8 @@ function derive(){
   const rti={},bdr={};for(const x of S.rtis)rti[x.r]=x;for(const x of S.bdr)bdr[x.r]=x;
   const codes=[...new Set([...Object.keys(byRoute),...Object.keys(p.routes)])].sort();
   const routes=codes.map(r=>{const m=p.routes[r]||{r},st=byRoute[r]||[],vis=st.filter(s=>!s.L);return Object.assign({},m,{r,v:m.v||(vis[0]&&vis[0].v)||'',n:tot[r]||0,cjs:vis.reduce((a,s)=>a+(s.cj||0),0),ini:vis.length?Math.min(...vis.map(s=>s.a??1e9)):null,fin:vis.length?Math.max(...vis.map(s=>s.s??s.a??0)):null})});
-  D={p,byRoute,byCode,tot,rti,bdr,routes};
+  const byBdr={};for(const c in byCode){const sp=(S.maestro||{})[c];if(sp)for(const s of byCode[c])(byBdr[sp]||(byBdr[sp]=[])).push(s)}
+  D={p,byRoute,byCode,tot,rti,bdr,routes,byBdr};
 }
 function estado(s){if(!esHoy()||s.a==null)return null;const n=ahora(),fin=s.s??s.a;if(n<s.a){const f=s.a-n;return{c:'p-pen',t:'Por llegar · en '+(f>=60?Math.floor(f/60)+' h '+pad(f%60)+' min':f+' min')}}if(n<=fin)return{c:'p-now',t:'En su ventana ahora'};return{c:'p-ok',t:'Ya debió ser atendido'}}
 function avance(r){if(!esHoy())return null;const vis=(D.byRoute[r]||[]).filter(s=>!s.L);if(!vis.length)return null;const n=ahora();const done=vis.filter(s=>(s.s??s.a)<n).length;return{done,tot:vis.length}}
@@ -349,9 +368,10 @@ function resumen(s){const r=D.rti[s.r];return['Cliente '+s.c+' · '+s.n,[s.ci,s.
 function fichaCliente(code){
   const visits=D.byCode[code]||[];
   const rv=S.maestro[code],b=rv?D.bdr[rv]:null;
-  const bdrHtml=rv?(b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<div class="per"><div><div class="rol">BDR</div><div class="nom">Ruta de venta '+esc(rv)+'</div><div class="nota">Esa ruta no está en la base de BDR cargada.</div></div></div>'):'<p class="nota">Para ver qué BDR atiende a este cliente, carga un maestro de clientes con código de cliente y ruta de venta (SP…).</p>';
+  const bdrHtml=rv?(b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<div class="per"><div><div class="rol">BDR</div><div class="nom">Ruta de venta '+esc(rv)+'</div><div class="nota">Esa ruta no está en la base de BDR cargada.</div></div></div>'):(S.files&&S.files.maestro?'<p class="nota">Este cliente no aparece en el maestro de clientes cargado.</p>':'<p class="nota">Para ver qué BDR atiende a este cliente, carga un maestro de clientes con código de cliente y ruta de venta (SP…).</p>');
   const otrosHtml='<div class="otros" data-c="'+esc(code)+'"></div>';
-  if(!visits.length)return'<div class="card vacio"><h2>'+esc(code)+' no tiene entrega en el plan del '+esc(fCorta(S.cur))+'</h2><p class="mut">Revisa el código o busca por el nombre del negocio.</p>'+otrosHtml+'</div>';
+  const bdrX=rv?bdrHtml:'<div class="bdrx"></div>';
+  if(!visits.length)return'<div class="card vacio"><h2>'+esc(code)+' no tiene entrega en el plan del '+esc(fCorta(S.cur))+'</h2><p class="mut">Revisa el código o busca por el nombre del negocio.</p>'+bdrX+otrosHtml+'</div>';
   const out=[];
   if(visits.length>1)out.push('<p class="nota">Este cliente va en '+visits.length+' rutas en el plan del día.</p>');
   visits.forEach(s=>{
@@ -372,9 +392,11 @@ const hist={};
 async function llenarOtros(){
   const box=document.querySelector('.otros');if(!box)return;const code=box.dataset.c;
   try{
-    if(!hist[code])hist[code]=(await api('/api/cliente/'+encodeURIComponent(code))).visitas;
+    if(!hist[code])hist[code]=await api('/api/cliente/'+encodeURIComponent(code));
     if(!box.isConnected)return;
-    const v=hist[code].filter(x=>x.fecha!==S.cur);
+    const rv=hist[code].ruta_venta,bx=document.querySelector('.bdrx');
+    if(bx&&rv){const b=D&&D.bdr[rv];bx.innerHTML=b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<p class="nota">Ruta de venta '+esc(rv)+'</p>'}
+    const v=hist[code].visitas.filter(x=>x.fecha!==S.cur);
     box.innerHTML=v.length?'<p class="nota" style="margin-bottom:6px">Historial en otras planificaciones:</p><div class="chips">'+v.slice(0,20).map(x=>'<button class="chip" data-act="plan" data-d="'+esc(x.fecha)+'" data-c="'+esc(code)+'">'+esc(fCorta(x.fecha))+' · <b>'+esc(x.ruta)+'</b><span class="mut">parada '+x.k+' · '+hm(x.a)+'</span></button>').join('')+'</div>':'';
   }catch(e){}
 }
@@ -432,12 +454,48 @@ function renderRuta(r){
   +'<div class="acciones"><button class="btn" data-act="copyroad" data-r="'+esc(r)+'">Copiar roadmap</button><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(roadText(r))+'">Compartir roadmap</a></div></div>'
   +'<ol class="road">'+li.join('')+'</ol>';
 }
+function sinMaestro(){return ROL==='admin'?'<div class="card vacio"><h2>Falta el maestro de clientes</h2><p class="mut">La Bitácora no dice qué BDR atiende a cada cliente. Carga un Excel con el código de cliente y la ruta de venta (SP…) y aquí aparece la sábana de cada BDR.</p><a class="btn pri" href="#cargar">Cargar maestro</a></div>':'<div class="card vacio"><h2>Todavía no está el maestro de clientes</h2><p class="mut">Cuando el Team Leader lo cargue, aquí verás los clientes planificados de cada BDR.</p></div>'}
+function nombreBdr(sp){const b=D.bdr[sp];return b?b.n:'Ruta de venta '+sp}
+function sabanaText(sp){
+  const vis=(D.byBdr[sp]||[]),b=D.bdr[sp],grupos=gruposBdr(sp);
+  const out=['Sábana '+sp+' · '+nombreBdr(sp)+' · '+fCorta(S.cur),vis.length+' clientes · '+fmtN(vis.reduce((a,s)=>a+(s.cj||0),0))+' cajas · '+grupos.length+' rutas de reparto'];
+  for(const [r,lista] of grupos){const rt=D.rti[r];out.push('',r+(rt?' · RTI '+rt.n+' · '+fTel(rt.t):'')+' · '+(D.routes.find(x=>x.r===r)||{}).v);for(const s of lista)out.push('• '+hm(s.a)+' #'+s.k+' '+s.n+' ('+s.c+') · '+fmtN(s.cj)+' cj')}
+  return out.join('\n');
+}
+function gruposBdr(sp){const g={};for(const s of (D.byBdr[sp]||[]))(g[s.r]||(g[s.r]=[])).push(s);return Object.entries(g).map(([r,l])=>[r,l.sort((a,b)=>a.k-b.k)]).sort((a,b)=>(a[1][0].a??0)-(b[1][0].a??0))}
+function renderBdr(sp){
+  const v=$('#bdrBox');if(!D){v.innerHTML=sinDatos();return}
+  if(!(S.files&&S.files.maestro)){v.innerHTML='<div class="sec"><h2>BDR</h2></div>'+sinMaestro();return}
+  if(!sp){
+    const f=norm(($('#fb')||{}).value||'');
+    const sps=[...new Set([...S.bdr.map(x=>x.r),...Object.keys(D.byBdr)])];
+    const teams={};for(const r of sps){const b=D.bdr[r];if(f&&!norm(r+' '+(b?b.n+' '+(b.tm||''):'')).includes(f))continue;const k=b?(b.tm||'Sin equipo')+(b.tl?' ('+b.tl+')':''):'Rutas sin BDR en la base';(teams[k]||(teams[k]=[])).push(r)}
+    const card=r=>{const vis=D.byBdr[r]||[],cj=vis.reduce((a,s)=>a+(s.cj||0),0),nr=new Set(vis.map(s=>s.r)).size;return'<a class="bc'+(vis.length?'':' cero')+'" href="#bdr-'+esc(r)+'"><span><span class="sp">'+esc(r)+'</span> <span class="nm">'+esc(nombreBdr(r))+'</span><span class="sb" style="display:block;font-size:13px;color:var(--muted)">'+(vis.length?fmtN(cj)+' cajas · '+nr+' ruta'+(nr>1?'s':'')+' de reparto':'Sin clientes en este plan')+'</span></span><span class="n">'+vis.length+'<small>clientes</small></span></a>'};
+    const keep=$('#fb')?$('#fb').value:'';
+    v.innerHTML='<div class="sec"><h2>Clientes por BDR</h2><p class="mut">'+esc(fLarga(S.cur))+'</p></div><div class="ctl" style="margin:12px 0"><input id="fb" type="search" placeholder="Buscar BDR por nombre o ruta SP" aria-label="Buscar BDR"></div>'
+      +Object.keys(teams).sort().map(k=>'<div class="grupo" style="margin-bottom:16px"><h3 style="margin-bottom:8px">'+esc(k)+'</h3><div class="bdrs">'+teams[k].sort((a,b)=>(D.byBdr[b]||[]).length-(D.byBdr[a]||[]).length).map(card).join('')+'</div></div>').join('');
+    const fb=$('#fb');fb.value=keep;fb.oninput=()=>{const pos=fb.selectionStart;renderBdr(null);const n=$('#fb');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
+    return;
+  }
+  const vis=D.byBdr[sp]||[],b=D.bdr[sp],grupos=gruposBdr(sp),cj=vis.reduce((a,s)=>a+(s.cj||0),0);
+  const cart=(S.cartera||{})[sp],sinHoy=cart!=null?Math.max(0,cart-new Set(vis.map(s=>s.c)).size):null;
+  const txt=sabanaText(sp);
+  let h='<a class="volver" href="#bdr">← BDR</a><div class="card rhead"><div><p class="mono" style="color:var(--gold);font-weight:700">'+esc(sp)+(b&&b.tm?' · TL '+esc(b.tm):'')+'</p><h2 style="font:800 clamp(24px,5vw,32px)/1.1 var(--fd);letter-spacing:0">'+esc(nombreBdr(sp))+'</h2><p class="mut">Sábana del '+esc(fLarga(S.cur))+'</p></div>'
+    +'<div class="clave"><div><span>Clientes</span><b>'+vis.length+'</b></div><div><span>Cajas</span><b>'+fmtN(cj)+'</b></div><div><span>Rutas de reparto</span><b>'+grupos.length+'</b></div><div><span>Cartera sin entrega</span><b>'+(sinHoy==null?'—':fmtN(sinHoy))+'</b></div></div>'
+    +(b?persona('BDR',b):'')
+    +'<div class="acciones">'+(b&&fTel(b.t)?'<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.t)+'?text='+encodeURIComponent(txt)+'">Enviar sábana al BDR</a>':'')+'<button class="btn" data-act="copysab" data-sp="'+esc(sp)+'">Copiar sábana</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(txt)+'">Compartir</a></div></div>';
+  if(!vis.length)h+='<div class="card vacio"><h2>Sin clientes planificados</h2><p class="mut">Ningún cliente de '+esc(sp)+' va en el plan del '+esc(fCorta(S.cur))+'.</p></div>';
+  for(const [r,lista] of grupos){const rt=D.rti[r],m=D.routes.find(x=>x.r===r)||{},t=rt?fTel(rt.t):'';
+    h+='<div class="sabana"><div class="rg"><div><b>'+esc(r)+'</b> <span class="sb">· '+lista.length+' cliente'+(lista.length>1?'s':'')+' · '+fmtN(lista.reduce((a,s)=>a+(s.cj||0),0))+' cj · '+esc(m.v||'')+'</span><div class="sb">'+(rt?'RTI '+esc(rt.n)+' · '+esc(t):'RTI no registrado')+'</div></div>'+(t?'<div class="acc"><a class="btn wa sm" href="https://wa.me/'+waNum(rt.t)+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" style="background:transparent;color:#f4f1ea;border-color:#4a4741" href="tel:+'+waNum(rt.t)+'">Llamar</a></div>':'<span></span>')+'</div><ol class="road">'+lista.map(s=>stopLi(s,false)).join('')+'</ol></div>'}
+  v.innerHTML=h;
+}
 function renderEquipo(){
   const box=$('#eq'),f=norm($('#fe').value),ok=x=>!f||norm(x.r+' '+x.n+' '+(x.tm||'')).includes(f);
   if(!S.bdr.length&&!S.rtis.length){box.innerHTML='<div class="card vacio"><h2>Sin bases cargadas</h2><p class="mut">Carga la base de BDR y la de RTIs de distribución para ver el directorio.</p><a class="btn pri" href="#cargar">Cargar archivos</a></div>';return}
-  const row=(x,sub)=>{const t=fTel(x.t);return'<li><span class="rt">'+esc(x.r)+'</span><span class="nm">'+esc(x.n)+'<span class="tl">'+esc(t)+(sub?' · '+esc(sub):'')+'</span></span>'+(t?'<span class="acc"><a class="btn wa sm" href="https://wa.me/'+waNum(x.t)+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+'+waNum(x.t)+'">Llamar</a></span>':'<span></span>')+'</li>'};
+  const row=(x,sub)=>{const t=fTel(x.t);return'<li><span class="rt">'+(/^SP/.test(x.r)&&S.files&&S.files.maestro?'<a href="#bdr-'+esc(x.r)+'">'+esc(x.r)+'</a>':esc(x.r))+'</span><span class="nm">'+esc(x.n)+'<span class="tl">'+esc(t)+(sub?' · '+esc(sub):'')+'</span></span>'+(t?'<span class="acc"><a class="btn wa sm" href="https://wa.me/'+waNum(x.t)+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="tel:+'+waNum(x.t)+'">Llamar</a></span>':'<span></span>')+'</li>'};
   const teams={};S.bdr.filter(ok).forEach(x=>{const k=(x.tm||'Sin equipo')+(x.tl?' ('+x.tl+')':'');(teams[k]||(teams[k]=[])).push(x)});
-  let h=Object.keys(teams).sort().map(k=>'<div class="grupo"><h3>Ventas · '+esc(k)+' <span>'+teams[k].length+' BDR</span></h3><ul class="ppl">'+teams[k].map(x=>row(x)).join('')+'</ul></div>').join('');
+  const conM=!!(S.files&&S.files.maestro);
+  let h=Object.keys(teams).sort().map(k=>'<div class="grupo"><h3>Ventas · '+esc(k)+' <span>'+teams[k].length+' BDR</span></h3><ul class="ppl">'+teams[k].map(x=>row(x,conM&&D?((D.byBdr[x.r]||[]).length+' clientes hoy'):'')).join('')+'</ul></div>').join('');
   const rl=S.rtis.filter(ok).slice().sort((a,b)=>a.r<b.r?-1:a.r>b.r?1:0);
   if(rl.length)h+='<div class="grupo"><h3>Distribución · RTIs <span>'+rl.length+' rutas</span></h3><ul class="ppl">'+rl.map(x=>row(x,D&&D.tot[x.r]?D.tot[x.r]+' clientes hoy':'')).join('')+'</ul></div>';
   box.innerHTML=h||'<p class="mut">Nadie coincide con la búsqueda.</p>';
@@ -445,18 +503,18 @@ function renderEquipo(){
 function renderCargar(){
   const p=D&&D.p,f=S.files;
   const c=(t,ok,sub)=>'<div class="est"><div class="t"><span>'+esc(t)+'</span><span class="pill '+(ok?'p-ok':'p-pen')+'">'+(ok?'Cargado':'Pendiente')+'</span></div><small>'+esc(sub)+'</small></div>';
-  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Maestro de clientes (opcional)',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'Código de cliente + ruta de venta, para ligar cada cliente con su BDR');
+  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Maestro de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'Código de cliente + ruta de venta (SP…). Lo necesita la vista BDR');
   $('#planes').innerHTML=S.fechas.length?'<h3 style="margin-bottom:8px">Planificaciones guardadas <span class="mut" style="font:500 14px var(--fb)">'+S.fechas.length+'</span></h3><ul class="ppl planes">'+S.fechas.slice(0,30).map(q=>'<li><span class="nm">'+esc(fLarga(q.fecha))+(q.fecha===S.cur?' · en uso':'')+'<span class="tl">'+esc(q.archivo)+' · '+q.rutas+' rutas · '+fmtN(q.visitas)+' visitas · '+esc(q.cargado)+'</span></span><span class="acc">'+(q.fecha!==S.cur?'<button class="btn sm" data-act="plan" data-d="'+esc(q.fecha)+'">Usar</button>':'')+'<button class="btn sm" data-act="delplan" data-d="'+esc(q.fecha)+'">Quitar</button></span></li>').join('')+'</ul>':'';
   $('#log').innerHTML=S.log&&S.log.length?'<h3 style="margin-bottom:8px">Últimos movimientos</h3><ul class="ppl planes">'+S.log.map(x=>'<li><span class="nm">'+esc(x.accion)+'<span class="tl">'+esc(x.cuando)+' · '+esc(x.detalle)+'</span></span><span></span></li>').join('')+'</ul>':'';
 }
 let view='buscar',arg=null;
-function renderAll(){renderHeader();if(view==='buscar'||view==='cliente')renderBuscar();if(view==='rutas')renderRutas();if(view==='ruta')renderRuta(arg);if(view==='equipo')renderEquipo();if(view==='cargar'&&ROL==='admin')renderCargar()}
+function renderAll(){renderHeader();if(view==='buscar'||view==='cliente')renderBuscar();if(view==='rutas')renderRutas();if(view==='ruta')renderRuta(arg);if(view==='bdr')renderBdr(arg);if(view==='equipo')renderEquipo();if(view==='cargar'&&ROL==='admin')renderCargar()}
 function go(){
-  const h=decodeURIComponent(location.hash.slice(1))||(!D&&ROL==='admin'&&!falla?'cargar':'buscar');const m=h.match(/^(ruta|cliente)-(.+)$/);view=m?m[1]:h;arg=m?m[2]:null;
-  if(!['buscar','cliente','rutas','ruta','equipo','cargar'].includes(view)||(view==='cargar'&&ROL!=='admin'))view='buscar';
-  const map={buscar:'buscar',cliente:'buscar',rutas:'rutas',ruta:'ruta',equipo:'equipo',cargar:'cargar'};
+  const h=decodeURIComponent(location.hash.slice(1))||(!D&&ROL==='admin'&&!falla?'cargar':'buscar');const m=h.match(/^(ruta|cliente|bdr)-(.+)$/);view=m?m[1]:h;arg=m?m[2].toUpperCase():null;
+  if(!['buscar','cliente','rutas','ruta','bdr','equipo','cargar'].includes(view)||(view==='cargar'&&ROL!=='admin'))view='buscar';
+  const map={buscar:'buscar',cliente:'buscar',rutas:'rutas',ruta:'ruta',bdr:'bdr',equipo:'equipo',cargar:'cargar'};
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+map[view]);
-  const tab={buscar:'buscar',cliente:'buscar',rutas:'rutas',ruta:'rutas',equipo:'equipo',cargar:'cargar'}[view];
+  const tab={buscar:'buscar',cliente:'buscar',rutas:'rutas',ruta:'rutas',bdr:'bdr',equipo:'equipo',cargar:'cargar'}[view];
   document.querySelectorAll('[data-tab]').forEach(a=>a.dataset.tab===tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(view==='cliente')$('#q').value=arg;
   renderAll();window.scrollTo(0,0);
@@ -478,6 +536,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
   if(a==='copy'){const [r,k]=b.dataset.k.split('|');const s=(D.byRoute[r]||[]).find(x=>!x.L&&String(x.k)===k);if(s)copiar(resumen(s),b)}
   if(a==='copyroad')copiar(roadText(b.dataset.r),b);
+  if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
   if(a==='reintentar')cargarDatos(S.cur);
   if(a==='plan'){await cargarDatos(b.dataset.d);if(b.dataset.c){if(location.hash==='#cliente-'+b.dataset.c)renderAll();else location.hash='cliente-'+b.dataset.c}}
   if(a==='delplan'){

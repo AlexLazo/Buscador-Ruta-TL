@@ -61,14 +61,16 @@ def probar(url):
         "plans": [PLAN],
         "rti": {"name": "RTIS.xlsx", "list": [{"r": "DS0801", "n": "Carlos Alexis Soriano", "t": "77458930"}]},
         "bdr": {"name": "BDR.xlsx", "list": [{"r": "SP0170", "n": "JUAN", "t": "7740-6732", "tm": "BRIAN", "tl": "TL2"}]},
-        "maestro": {"name": "Maestro.xlsx", "map": {"14409725": "SP0170"}}})
+        "maestro": {"name": "Maestro.xlsx", "map": {"14409725": "SP0170", "99999999": "SP0170", "88888888": "SP0171"}}})
     assert r.status_code == 200, r.data
     assert c2.post("/api/cargar", headers=H, json={"plans": [{"date": "ayer"}]}).status_code == 400
 
     # Lo que carga el TL lo ve el equipo
     d = c.get("/api/datos").get_json()
     assert d["cur"] == "2026-12-07" and len(d["plan"]["stops"]) == 3
-    assert d["rtis"][0]["n"] == "Carlos Alexis Soriano" and d["maestro"]["14409725"] == "SP0170"
+    assert d["rtis"][0]["n"] == "Carlos Alexis Soriano" and d["maestro"] == {"14409725": "SP0170"}  # solo los del plan
+    assert d["cartera"] == {"SP0170": 2, "SP0171": 1}
+    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170"}
     assert d["log"] == []                                    # la bitácora solo la ve el TL
     assert len(c2.get("/api/datos").get_json()["log"]) == 4
 

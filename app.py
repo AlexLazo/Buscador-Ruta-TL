@@ -152,6 +152,24 @@ def llave_guardada(url):
         cn.cerrar()
 
 
+_MAESTRO = {}  # (archivo, cargado) -> (mapa cliente->ruta de venta, clientes por ruta de venta)
+
+
+def maestro_actual(cn):
+    r = cn.uno("SELECT archivo, cargado, n FROM seg_bases WHERE tipo = 'maestro'")
+    if not r:
+        return {}, {}
+    llave = (current_app.config["DATABASE_URL"], r["archivo"], r["cargado"], r["n"])
+    if llave not in _MAESTRO:
+        mapa = json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'maestro'")["datos"])
+        cartera = {}
+        for ruta in mapa.values():
+            cartera[ruta] = cartera.get(ruta, 0) + 1
+        _MAESTRO.clear()
+        _MAESTRO[llave] = (mapa, cartera)
+    return _MAESTRO[llave]
+
+
 def anotar(accion, detalle=""):
     db().q("INSERT INTO seg_bitacora (cuando, rol, accion, detalle) VALUES (?, ?, ?, ?)",
            (ahora(), g.get("rol"), accion, detalle[:500]))
@@ -318,14 +336,20 @@ def create_app(config=None):
             r = cn.uno("SELECT archivo, cargado, datos FROM seg_planes WHERE fecha = ?", (f,))
             plan = json.loads(r["datos"])
             plan.update(date=f, file=r["archivo"], loaded=r["cargado"])
-        bases = {r["tipo"]: r for r in cn.todos("SELECT tipo, archivo, cargado, n, datos FROM seg_bases")}
+        bases = {r["tipo"]: r for r in cn.todos("SELECT tipo, archivo, cargado, n FROM seg_bases")}
         def base(t, defecto):
-            return json.loads(bases[t]["datos"]) if t in bases else defecto
+            if t not in bases:
+                return defecto
+            return json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (t,))["datos"])
         files = {t: {"name": b["archivo"], "n": b["n"], "when": b["cargado"]} for t, b in bases.items()}
         log = (cn.todos("SELECT cuando, rol, accion, detalle FROM seg_bitacora ORDER BY id DESC LIMIT 8")
                if g.rol == "admin" else [])
+        # El maestro puede ser de todo el país: al navegador solo van los clientes del plan y el tamaño de cada cartera.
+        mapa, cartera = maestro_actual(cn)
+        en_plan = {s.get("c") for s in (plan or {}).get("stops", []) if isinstance(s, dict) and not s.get("L")}
         return jsonify(fechas=fechas, cur=f, plan=plan, rtis=base("rti", []), bdr=base("bdr", []),
-                       maestro=base("maestro", {}), files=files, rol=g.rol, log=log, hoy=hoy())
+                       maestro={c: mapa[c] for c in en_plan if c in mapa}, cartera=cartera, files=files,
+                       rol=g.rol, log=log, hoy=hoy())
 
     @app.get("/api/cliente/<codigo>")
     @requiere()
@@ -348,7 +372,7 @@ def create_app(config=None):
                     if s.get("c") == codigo:
                         out.append(dict(fecha=fila["fecha"], ruta=ruta, k=k, tot=len(lista), a=s.get("a"),
                                         cj=s.get("cj")))
-        return jsonify(visitas=out)
+        return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo))
 
     @app.post("/api/cargar")
     @requiere("admin")

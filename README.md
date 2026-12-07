@@ -2,7 +2,9 @@
 
 App web (celular y computadora) para saber **en qué ruta de reparto va un cliente** a partir de su código:
 número de parada, ventana de llegada y salida, cajas, órdenes, vehículo y el RTI con WhatsApp. Incluye el
-roadmap de cada ruta en orden de visita (con la hora actual marcada) y el directorio de BDR y RTIs.
+roadmap de cada ruta en orden de visita (con la hora actual marcada), la **sábana de cada BDR** (sus clientes
+planificados, agrupados por la ruta de reparto que los lleva, con el teléfono de cada RTI y botón para enviársela por
+WhatsApp) y el directorio de BDR y RTIs.
 
 Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su propio repositorio: Flask + PostgreSQL en Railway.
 
@@ -13,7 +15,7 @@ Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su
 | `Bitacora_Detalle_*.xlsx` (planificación) | Diario | Encabezados `CLIENTE` y `Llegada` (las dos tablas lado a lado) |
 | `BASE_RTIS_RUTAS_DISTRIBUCION_*.xlsx` | Cuando cambie | `RUTA`, `NOMBRE`, `TELEFONO` |
 | `BASE_BDR_*.xlsx` | Cuando cambie | `Ruta_New_SAP`, `TITULARES` |
-| Maestro de clientes (opcional) | Cuando cambie | Columna de código de cliente + columna con rutas `SP…` |
+| Maestro de clientes | Cuando cambie | Columna de código de cliente + columna con rutas `SP…`. Lo usa la vista **BDR** |
 
 Los Excel se leen en el navegador de quien los carga; el servidor guarda el resultado en PostgreSQL y todo el
 equipo lo ve. Cargar otra vez la misma fecha la reemplaza. El historial de días queda guardado.
