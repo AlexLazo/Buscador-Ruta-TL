@@ -15,7 +15,7 @@ Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su
 | `Bitacora_Detalle_*.xlsx` (planificación) | Diario | Encabezados `CLIENTE` y `Llegada` (las dos tablas lado a lado) |
 | `BASE_RTIS_RUTAS_DISTRIBUCION_*.xlsx` | Cuando cambie | `RUTA`, `NOMBRE`, `TELEFONO` |
 | `BASE_BDR_*.xlsx` | Cuando cambie | `Ruta_New_SAP`, `TITULARES` |
-| Maestro de clientes | Cuando cambie | Columna de código de cliente + columna con rutas `SP…`. Lo usa la vista **BDR** |
+| `BASE_CH_*.xlsx` (maestro de clientes) | Cuando cambien las carteras | Columna de código de cliente (`Codigo`) + columna con rutas `SP…` (`RUTA NVA`). Lo usa la vista **BDR** |
 
 Los Excel se leen en el navegador de quien los carga; el servidor guarda el resultado en PostgreSQL y todo el
 equipo lo ve. Cargar otra vez la misma fecha la reemplaza. El historial de días queda guardado.
