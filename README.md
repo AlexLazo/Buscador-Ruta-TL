@@ -1,4 +1,4 @@
-# Seguimiento de clientes · Ventas Chalatenango
+# Buscador de Ruta TL · Seguimiento de clientes (Ventas Chalatenango)
 
 App web (celular y computadora) para saber **en qué ruta de reparto va un cliente** a partir de su código:
 número de parada, ventana de llegada y salida, cajas, órdenes, vehículo y el RTI con WhatsApp. Incluye el
