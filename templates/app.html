@@ -241,6 +241,21 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 </section>{% endif %}
 </main>
 
+<style>
+.ov{position:fixed;inset:0;z-index:30;background:rgba(10,9,8,.72);display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px))}
+.ovc{background:var(--panel);border-radius:18px;width:min(100%,560px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:14px}
+.ovh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ovi{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:120px}
+.ovi img{display:block;width:100%;height:auto}
+</style>
+<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovT">
+  <div class="ovc">
+    <div class="ovh"><b id="ovT">Imagen de la sábana</b><button class="btn sm" type="button" data-act="cerrarov">Cerrar</button></div>
+    <div class="ovi" id="ovI"><p class="nota" style="padding:14px">Armando la imagen…</p></div>
+    <div class="acciones" id="ovA"></div>
+  </div>
+</div>
+
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -470,6 +485,63 @@ function sabanaText(sp){
     for(const s of lista)out.push('• #'+s.k+' '+s.n+' ('+s.c+') · '+fmtN(s.cj)+' cj')}
   return out.join('\n');
 }
+/* ---------- imagen de la sábana (se dibuja en el teléfono, no sale de él hasta que se comparte) ---------- */
+const FD='"Archivo","Segoe UI",system-ui,sans-serif',FB='"Inter",system-ui,-apple-system,sans-serif',FM='"JetBrains Mono",ui-monospace,Menlo,monospace';
+function corta(x,t,max){t=String(t);if(x.measureText(t).width<=max)return t;let lo=0,hi=t.length;while(lo<hi){const m=(lo+hi+1)>>1;x.measureText(t.slice(0,m)+'…').width<=max?lo=m:hi=m-1}return t.slice(0,lo).trimEnd()+'…'}
+function lineas(x,t,max,n){const w=String(t).split(/\s+/),out=[];let cur='';for(const p of w){const k=cur?cur+' '+p:p;if(x.measureText(k).width<=max||!cur)cur=k;else{out.push(cur);cur=p}}if(cur)out.push(cur);if(out.length>n){const r=out.slice(0,n);r[n-1]=corta(x,out.slice(n-1).join(' '),max);return r}return out}
+function caja(x,X,Y,w,h,r,fill){x.beginPath();if(x.roundRect)x.roundRect(X,Y,w,h,r);else x.rect(X,Y,w,h);x.fillStyle=fill;x.fill()}
+async function dibujarSabana(sp){
+  try{await Promise.race([Promise.all(['800 58px Archivo','600 30px Inter','500 24px Inter','700 30px "JetBrains Mono"','500 24px "JetBrains Mono"'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+  const vis=D.byBdr[sp]||[],grupos=gruposBdr(sp),b=D.bdr[sp],W=1080,P=56,ROW=84,RH=136,GAP=30;
+  const cv=document.createElement('canvas'),x=cv.getContext('2d');
+  x.font='800 60px '+FD;const tit=lineas(x,nombreBdr(sp),W-2*P,2);
+  const top=P+44+tit.length*66+20+40+46+P*0.6;
+  let H=top+P*0.6;for(const [,l] of grupos)H+=RH+l.length*ROW+GAP;H+=64;
+  const k=H>15000?15000/H:1;cv.width=Math.round(W*k);cv.height=Math.round(H*k);x.scale(k,k);
+  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+  x.fillStyle='#1c1b19';x.fillRect(0,0,W,top);x.textBaseline='alphabetic';
+  let y=P+26;x.font='600 28px '+FB;x.fillStyle='#d9c58a';x.fillText('Sábana de clientes · '+fLarga(S.cur),P,y);
+  x.font='800 60px '+FD;x.fillStyle='#f4f1ea';y+=18;for(const t of tit){y+=66;x.fillText(t,P,y)}
+  y+=48;x.font='700 30px '+FM;x.fillStyle='#d4a017';x.fillText(sp+(b&&b.tm?' · TL '+b.tm:''),P,y);
+  const cj=vis.reduce((a,s)=>a+(s.cj||0),0);y+=48;x.font='600 30px '+FB;x.fillStyle='#cfc9bd';x.fillText(vis.length+' clientes · '+fmtN(cj)+' cajas · '+grupos.length+' ruta'+(grupos.length===1?'':'s')+' de reparto',P,y);
+  y=top+P*0.6;
+  for(const [r,lista] of grupos){
+    const rt=D.rti[r],t=rt?fTel(rt.t):'',v=(D.routes.find(q=>q.r===r)||{}).v||'',cjr=lista.reduce((a,s)=>a+(s.cj||0),0);
+    caja(x,P,y,W-2*P,RH-16,18,'#1c1b19');
+    x.font='700 42px '+FM;x.fillStyle='#ffffff';x.fillText(r,P+26,y+56);const wr=x.measureText(r).width;
+    x.font='500 26px '+FM;x.fillStyle='#a8a299';x.fillText(v,P+26+wr+18,y+56);
+    x.textAlign='right';x.font='600 28px '+FB;x.fillStyle='#d4a017';x.fillText(lista.length+' cl · '+fmtN(cjr)+' cj',W-P-26,y+56);x.textAlign='left';
+    x.font='600 30px '+FB;x.fillStyle=rt?'#f4f1ea':'#f0a89e';x.fillText(corta(x,rt?'RTI '+rt.n+(t?' · Tel. '+t:' · sin teléfono'):'RTI no registrado en la base',W-2*P-52),P+26,y+102);
+    y+=RH;
+    lista.forEach((s,i)=>{
+      const m=y+ROW/2;
+      if(i)caja(x,P+80,y,W-2*P-80,2,0,'#e6e2da');
+      x.beginPath();x.arc(P+30,m,26,0,Math.PI*2);x.fillStyle='#f3ecd9';x.fill();
+      x.textAlign='center';x.font='700 24px '+FM;x.fillStyle='#7a5a00';x.fillText(String(s.k),P+30,m+8);x.textAlign='left';
+      x.textAlign='right';x.font='700 34px '+FM;x.fillStyle='#1c1b19';const wcj=x.measureText(fmtN(s.cj)).width;x.fillText(fmtN(s.cj),W-P-46,m+4);x.font='500 22px '+FB;x.fillStyle='#625f59';x.fillText('cj',W-P,m+4);x.textAlign='left';
+      const maxN=W-2*P-80-wcj-80;
+      x.font='600 31px '+FB;x.fillStyle='#1c1b19';x.fillText(corta(x,s.n,maxN),P+80,m-6);
+      x.font='500 24px '+FM;x.fillStyle='#625f59';x.fillText(corta(x,s.c+(s.ci?' · '+s.ci:''),maxN),P+80,m+28);
+      y+=ROW;
+    });
+    y+=GAP;
+  }
+  x.font='500 24px '+FB;x.fillStyle='#8a857c';x.fillText('Seguimiento de clientes · Ventas Chalatenango · el número es la parada dentro de la ruta',P,H-30);
+  return await new Promise(ok=>cv.toBlob(ok,'image/png'));
+}
+let ovUrl=null;
+async function abrirImagen(sp){
+  const ov=$('#ov'),box=$('#ovI'),acc=$('#ovA');ov.hidden=false;box.innerHTML='<p class="nota" style="padding:14px">Armando la imagen…</p>';acc.innerHTML='';
+  try{
+    const blob=await dibujarSabana(sp);if(!blob)throw new Error('sin imagen');
+    if(ovUrl)URL.revokeObjectURL(ovUrl);ovUrl=URL.createObjectURL(blob);
+    const nombre='Sabana_'+sp+'_'+S.cur+'.png',file=new File([blob],nombre,{type:'image/png'});
+    box.innerHTML='<img alt="Sábana de '+esc(nombreBdr(sp))+'" src="'+ovUrl+'">';
+    const puede=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+    acc.innerHTML=(puede?'<button class="btn wa" type="button" id="ovShare">Compartir imagen</button>':'')+'<a class="btn'+(puede?'':' pri')+'" href="'+ovUrl+'" download="'+esc(nombre)+'">Descargar</a>';
+    if(puede)$('#ovShare').onclick=async()=>{try{await navigator.share({files:[file],title:'Sábana '+sp,text:'Sábana '+sp+' · '+nombreBdr(sp)+' · '+fCorta(S.cur)})}catch(e){}};
+  }catch(e){box.innerHTML='<p class="nota" style="padding:14px">No se pudo armar la imagen en este dispositivo. Usa «Copiar sábana».</p>'}
+}
 function gruposBdr(sp){const g={};for(const s of (D.byBdr[sp]||[]))(g[s.r]||(g[s.r]=[])).push(s);return Object.entries(g).map(([r,l])=>[r,l.sort((a,b)=>a.k-b.k)]).sort((a,b)=>(a[1][0].a??0)-(b[1][0].a??0))}
 const abiertas={};
 function renderBdr(sp){
@@ -492,7 +564,7 @@ function renderBdr(sp){
   let h='<a class="volver" href="#bdr">← BDR</a><div class="card rhead"><div><p class="mono" style="color:var(--gold);font-weight:700">'+esc(sp)+(b&&b.tm?' · TL '+esc(b.tm):'')+'</p><h2 style="font:800 clamp(24px,5vw,32px)/1.1 var(--fd);letter-spacing:0">'+esc(nombreBdr(sp))+'</h2><p class="mut">Sábana del '+esc(fLarga(S.cur))+'</p></div>'
     +'<div class="clave"><div><span>Clientes</span><b>'+vis.length+'</b></div><div><span>Cajas</span><b>'+fmtN(cj)+'</b></div><div><span>Rutas de reparto</span><b>'+grupos.length+'</b></div><div><span>Cartera total</span><b>'+(cart==null?'—':fmtN(cart))+'</b></div></div>'
     +(b?persona('BDR',b):'')
-    +'<div class="acciones">'+(b&&fTel(b.t)?'<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.t)+'?text='+encodeURIComponent(txt)+'">Enviar sábana al BDR</a>':'')+'<button class="btn" data-act="copysab" data-sp="'+esc(sp)+'">Copiar sábana</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(txt)+'">Compartir</a></div></div>';
+    +'<div class="acciones">'+(b&&fTel(b.t)?'<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.t)+'?text='+encodeURIComponent(txt)+'">Enviar sábana al BDR</a>':'')+'<button class="btn pri" data-act="imgsab" data-sp="'+esc(sp)+'">Imagen de la sábana</button><button class="btn" data-act="copysab" data-sp="'+esc(sp)+'">Copiar sábana</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(txt)+'">Compartir</a></div></div>';
   if(!vis.length)h+='<div class="card vacio"><h2>Sin clientes planificados</h2><p class="mut">Ningún cliente de '+esc(sp)+' va en el plan del '+esc(fCorta(S.cur))+'.</p></div>';
   const ab=abiertas[S.cur+'|'+sp]||new Set();
   if(grupos.length)h+='<div class="abrir"><p class="nota">'+grupos.length+' ruta'+(grupos.length>1?'s':'')+' de reparto · el número es la parada dentro de la ruta</p><button class="btn sm" data-act="todas" data-sp="'+esc(sp)+'">'+(ab.size===grupos.length?'Cerrar todas':'Abrir todas')+'</button></div>';
@@ -551,6 +623,8 @@ document.addEventListener('click',async e=>{
   if(a==='copy'){const [r,k]=b.dataset.k.split('|');const s=(D.byRoute[r]||[]).find(x=>!x.L&&String(x.k)===k);if(s)copiar(resumen(s),b)}
   if(a==='copyroad')copiar(roadText(b.dataset.r),b);
   if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
+  if(a==='imgsab')abrirImagen(b.dataset.sp);
+  if(a==='cerrarov')$('#ov').hidden=true;
   if(a==='todas'){const k=S.cur+'|'+b.dataset.sp,all=[...document.querySelectorAll('#bdrBox details.sabana')],abrir=!all.every(d=>d.open);abiertas[k]=new Set(abrir?all.map(d=>d.dataset.r):[]);all.forEach(d=>d.open=abrir);b.textContent=abrir?'Cerrar todas':'Abrir todas'}
   if(a==='reintentar')cargarDatos(S.cur);
   if(a==='plan'){await cargarDatos(b.dataset.d);if(b.dataset.c){if(location.hash==='#cliente-'+b.dataset.c)renderAll();else location.hash='cliente-'+b.dataset.c}}
@@ -559,7 +633,8 @@ document.addEventListener('click',async e=>{
     armado=null;try{await api('/api/planes/'+encodeURIComponent(b.dataset.d)+'/quitar',{});await cargarDatos(S.cur===b.dataset.d?null:S.cur)}catch(x){$('#msg').innerHTML='<p class="err">'+esc(x.message)+'</p>'}
   }
 });
-window.addEventListener('hashchange',go);
+window.addEventListener('hashchange',()=>{$('#ov').hidden=true;go()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#ov').hidden=true});
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('#bdrBox details.sabana')||!arg)return;const k=S.cur+'|'+arg;const st=abiertas[k]||(abiertas[k]=new Set());d.open?st.add(d.dataset.r):st.delete(d.dataset.r);const all=document.querySelectorAll('#bdrBox details.sabana'),bt=document.querySelector('[data-act="todas"]');if(bt)bt.textContent=[...all].every(x=>x.open)?'Cerrar todas':'Abrir todas'},true);
 setInterval(()=>{if(D&&esHoy()&&view!=='cargar')renderAll()},60000);
 const refrescar=()=>{if(document.visibilityState==='visible'&&view!=='cargar'&&Date.now()-ultimoPedido>120000){ultimoPedido=Date.now();cargarDatos(S.cur===S.hoy||!S.cur?null:S.cur)}};
