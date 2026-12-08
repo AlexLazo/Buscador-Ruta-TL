@@ -465,7 +465,9 @@ function nombreBdr(sp){const b=D.bdr[sp];return b?b.n:'Ruta de venta '+sp}
 function sabanaText(sp){
   const vis=(D.byBdr[sp]||[]),b=D.bdr[sp],grupos=gruposBdr(sp);
   const out=['Sábana '+sp+' · '+nombreBdr(sp)+' · '+fCorta(S.cur),vis.length+' clientes · '+fmtN(vis.reduce((a,s)=>a+(s.cj||0),0))+' cajas · '+grupos.length+' rutas de reparto'];
-  for(const [r,lista] of grupos){const rt=D.rti[r];out.push('',r+(rt?' · RTI '+rt.n+' · '+fTel(rt.t):'')+' · '+(D.routes.find(x=>x.r===r)||{}).v);for(const s of lista)out.push('• '+hm(s.a)+' #'+s.k+' '+s.n+' ('+s.c+') · '+fmtN(s.cj)+' cj')}
+  for(const [r,lista] of grupos){const rt=D.rti[r],t=rt?fTel(rt.t):'',v=(D.routes.find(x=>x.r===r)||{}).v;
+    out.push('','*'+r+'*'+(v?' · '+v:''),rt?'RTI: '+rt.n+(t?' · Tel. '+t:' · sin teléfono'):'RTI: no registrado en la base de RTIs');
+    for(const s of lista)out.push('• #'+s.k+' '+s.n+' ('+s.c+') · '+fmtN(s.cj)+' cj')}
   return out.join('\n');
 }
 function gruposBdr(sp){const g={};for(const s of (D.byBdr[sp]||[]))(g[s.r]||(g[s.r]=[])).push(s);return Object.entries(g).map(([r,l])=>[r,l.sort((a,b)=>a.k-b.k)]).sort((a,b)=>(a[1][0].a??0)-(b[1][0].a??0))}
