@@ -57,7 +57,7 @@ CSP = "; ".join([
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -168,6 +168,25 @@ def maestro_actual(cn):
         _MAESTRO.clear()
         _MAESTRO[llave] = (mapa, cartera)
     return _MAESTRO[llave]
+
+
+_BASES = {}  # (url, tipo, archivo, cargado, n) -> base ya transformada
+
+
+def base_cacheada(cn, tipo, transformar, defecto):
+    r = cn.uno("SELECT archivo, cargado, n FROM seg_bases WHERE tipo = ?", (tipo,))
+    if not r:
+        return defecto
+    llave = (current_app.config["DATABASE_URL"], tipo, r["archivo"], r["cargado"], r["n"])
+    if llave not in _BASES:
+        for k in [k for k in _BASES if k[:2] == llave[:2]]:
+            del _BASES[k]
+        _BASES[llave] = transformar(json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (tipo,))["datos"]))
+    return _BASES[llave]
+
+
+def clientes_actual(cn):
+    return base_cacheada(cn, "clientes", lambda lista: {r[0]: r for r in lista}, {})
 
 
 def anotar(accion, detalle=""):
@@ -372,7 +391,10 @@ def create_app(config=None):
                     if s.get("c") == codigo:
                         out.append(dict(fecha=fila["fecha"], ruta=ruta, k=k, tot=len(lista), a=s.get("a"),
                                         cj=s.get("cj")))
-        return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo))
+        info = clientes_actual(db()).get(codigo)
+        return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo),
+                       visita=[info[3], info[4], info[5]] if info else None,
+                       ubic=base_cacheada(db(), "coords", lambda x: x, {}).get(codigo))
 
     @app.post("/api/cargar")
     @requiere("admin")
@@ -395,13 +417,22 @@ def create_app(config=None):
                  (p["date"], archivo, ahora(), len(p["routes"]), visitas, datos))
             anotar("Planificación", f"{p['date']} · {archivo} · {visitas} visitas")
             hechos.append(f"Planificación {p['date']}")
-        for tipo, campo in (("rti", "list"), ("bdr", "list"), ("maestro", "map")):
+        for tipo, campo in (("rti", "list"), ("bdr", "list"), ("maestro", "map"), ("clientes", "list"),
+                            ("coords", "map")):
             b = d.get(tipo)
             if not b:
                 continue
             valor = b.get(campo) if isinstance(b, dict) else None
             if not isinstance(valor, list if campo == "list" else dict):
                 abort(400, f"Base {tipo} con formato inesperado.")
+            if tipo == "clientes":
+                valor = [[str(x)[:160] if not isinstance(x, (int, float)) or isinstance(x, bool) else x for x in r[:8]]
+                         for r in valor if isinstance(r, list) and r and CODIGO_RE.match(str(r[0]))]
+            if tipo == "coords":
+                valor = {str(c): [round(float(v[0]), 6), round(float(v[1]), 6)] for c, v in valor.items()
+                         if CODIGO_RE.match(str(c)) and isinstance(v, list) and len(v) == 2
+                         and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in v)
+                         and 12.5 <= v[0] <= 15 and -91 <= v[1] <= -87}
             archivo = str(b.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
@@ -411,6 +442,16 @@ def create_app(config=None):
             hechos.append("Base " + tipo)
         cn.commit()
         return jsonify(ok=True, hechos=hechos)
+
+    @app.get("/api/mapa")
+    @requiere()
+    def mapa():
+        """Base completa de clientes (ruta de venta, día de visita, subcanal…) y sus coordenadas, para el mapa."""
+        cn = db()
+        def base(t, defecto):
+            r = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (t,))
+            return json.loads(r["datos"]) if r else defecto
+        return jsonify(clientes=base("clientes", []), coords=base("coords", {}))
 
     @app.post("/api/planes/<fecha>/quitar")
     @requiere("admin")

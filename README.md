@@ -4,7 +4,8 @@ App web (celular y computadora) para saber **en qué ruta de reparto va un clien
 número de parada, ventana de llegada y salida, cajas, órdenes, vehículo y el RTI con WhatsApp. Incluye el
 roadmap de cada ruta en orden de visita (con la hora actual marcada), la **sábana de cada BDR** (sus clientes
 planificados, agrupados por la ruta de reparto que los lleva, con el teléfono de cada RTI y botón para enviársela por
-WhatsApp) y el directorio de BDR y RTIs.
+WhatsApp) y el directorio de BDR y RTIs, y el **mapa de clientes** por ruta de venta, con filtro por día de visita
+(L, M, R, J, V, S), subcanal y entrega del día, «Cómo llegar» en Google Maps o Waze y «Cerca de mí».
 
 Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su propio repositorio: Flask + PostgreSQL en Railway.
 
@@ -15,7 +16,8 @@ Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su
 | `Bitacora_Detalle_*.xlsx` (planificación) | Diario | Encabezados `CLIENTE` y `Llegada` (las dos tablas lado a lado) |
 | `BASE_RTIS_RUTAS_DISTRIBUCION_*.xlsx` | Cuando cambie | `RUTA`, `NOMBRE`, `TELEFONO` |
 | `BASE_BDR_*.xlsx` | Cuando cambie | `Ruta_New_SAP`, `TITULARES` |
-| `BASE_CH_*.xlsx` (maestro de clientes) | Cuando cambien las carteras | Columna de código de cliente (`Codigo`) + columna con rutas `SP…` (`RUTA NVA`). Lo usa la vista **BDR** |
+| `BASE_CH_*.xlsx` (base de clientes) | Cuando cambien las carteras | `Codigo` + `RUTA NVA` (SP…), y si vienen: `DIA NVO`, `Frec_New`, `SubCanal`, `direccion`, `CAJAS TOTALES 3M`. La usan **BDR** y **Mapa** |
+| Coordenadas (cualquier Excel) | Una vez, y al agregar clientes | Código de cliente + `Latitud` + `Longitud` (o una columna `Coordenadas` con «lat, long»). Si vienen dentro de BASE_CH, también sirven |
 
 Los Excel se leen en el navegador de quien los carga; el servidor guarda el resultado en PostgreSQL y todo el
 equipo lo ve. Cargar otra vez la misma fecha la reemplaza. El historial de días queda guardado.

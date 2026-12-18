@@ -72,7 +72,7 @@ def probar(url):
     assert d["cur"] == "2026-12-07" and len(d["plan"]["stops"]) == 3
     assert d["rtis"][0]["n"] == "Carlos Alexis Soriano" and d["maestro"] == {"14409725": "SP0170"}  # solo los del plan
     assert d["cartera"] == {"SP0170": 2, "SP0171": 1}
-    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170"}
+    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170", "visita": None, "ubic": None}
     assert d["log"] == []                                    # la bitácora solo la ve el TL
     assert len(c2.get("/api/datos").get_json()["log"]) == 4
 
@@ -80,6 +80,18 @@ def probar(url):
     v = c.get("/api/cliente/14409725").get_json()["visitas"]
     assert v == [{"fecha": "2026-12-07", "ruta": "DS0801", "k": 2, "tot": 2, "a": 481, "cj": 30}], v
     assert c.get("/api/cliente/abc").status_code == 400
+
+    # Base completa y coordenadas para el mapa (las coordenadas fuera de El Salvador se descartan)
+    r = c2.post("/api/cargar", headers=H, json={
+        "clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5],
+                                                       ["x", "malo"]]},
+        "coords": {"name": "Coordenadas.xlsx", "map": {"14409725": [14.0333, -88.9333], "13158156": [40.4, -3.7]}}})
+    assert r.status_code == 200, r.data
+    m = c.get("/api/mapa").get_json()
+    assert m["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]
+    assert m["coords"] == {"14409725": [14.0333, -88.9333]}
+    h = c.get("/api/cliente/14409725").get_json()
+    assert h["visita"] == ["L", 1, "TIENDA"] and h["ubic"] == [14.0333, -88.9333] and h["ruta_venta"] == "SP0170"
 
     # Volver a cargar la misma fecha la reemplaza
     otro = dict(PLAN, date="2026-12-08", stops=PLAN["stops"][:1])
