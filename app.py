@@ -19,11 +19,15 @@ from functools import wraps
 from hashlib import sha256
 from zoneinfo import ZoneInfo
 
+import gzip
+
 import click
 from flask import Flask, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 
 TZ = ZoneInfo("America/El_Salvador")
 FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LISTA_RE = re.compile(r"^[a-z0-9-]{2,40}$")
+PERIODO_RE = re.compile(r"^\d{4}-\d{2}$")
 CODIGO_RE = re.compile(r"^\d{1,15}$")
 DESARROLLO = "solo-para-desarrollo"
 
@@ -42,6 +46,14 @@ CREATE TABLE IF NOT EXISTS seg_bases (
     cargado  TEXT,
     n        INTEGER,
     datos    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seg_visitas (
+    lista    TEXT NOT NULL,
+    periodo  TEXT NOT NULL,
+    codigo   TEXT NOT NULL,
+    cuando   TEXT NOT NULL,
+    rol      TEXT,
+    PRIMARY KEY (lista, periodo, codigo)
 );
 CREATE TABLE IF NOT EXISTS seg_bitacora (
     id       {PK},
@@ -293,6 +305,13 @@ def create_app(config=None):
             resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.endpoint != "static":
             resp.headers.setdefault("Cache-Control", "no-store")
+        if (resp.mimetype == "application/json" and resp.status_code == 200 and not resp.direct_passthrough
+                and "gzip" in request.headers.get("Accept-Encoding", "") and "Content-Encoding" not in resp.headers):
+            datos = resp.get_data()
+            if len(datos) > 20000:
+                resp.set_data(gzip.compress(datos, 6))
+                resp.headers["Content-Encoding"] = "gzip"
+                resp.headers["Vary"] = "Accept-Encoding"
         return resp
 
     # ---------- páginas
@@ -392,8 +411,16 @@ def create_app(config=None):
                         out.append(dict(fecha=fila["fecha"], ruta=ruta, k=k, tot=len(lista), a=s.get("a"),
                                         cj=s.get("cj")))
         info = clientes_actual(db()).get(codigo)
-        return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo),
+        segs = []
+        for r in db().todos("SELECT tipo, datos FROM seg_bases WHERE tipo LIKE ? AND datos LIKE ?", ("seg:%", '%"c":"' + codigo + '"%')):
+            l = json.loads(r["datos"])
+            if any(it.get("c") == codigo for it in l["items"]):
+                v = db().uno("SELECT cuando FROM seg_visitas WHERE lista = ? AND periodo = ? AND codigo = ?",
+                             (r["tipo"][4:], l["periodo"], codigo))
+                segs.append(dict(nombre=l["nombre"], periodo=l["periodo"], visitado=v["cuando"] if v else None))
+        return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo), seguimientos=segs,
                        visita=[info[3], info[4], info[5]] if info else None,
+                       cliente={"n": info[1], "dir": info[6]} if info else None,
                        ubic=base_cacheada(db(), "coords", lambda x: x, {}).get(codigo))
 
     @app.post("/api/cargar")
@@ -433,6 +460,9 @@ def create_app(config=None):
                          if CODIGO_RE.match(str(c)) and isinstance(v, list) and len(v) == 2
                          and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in v)
                          and 12.5 <= v[0] <= 15 and -91 <= v[1] <= -87}
+            if tipo == "coords":
+                previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'coords'")
+                valor = {**(json.loads(previo["datos"]) if previo else {}), **valor}
             archivo = str(b.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
@@ -440,6 +470,29 @@ def create_app(config=None):
                  (tipo, archivo, ahora(), len(valor), a_json(valor)))
             anotar("Base " + tipo, f"{archivo} · {len(valor)} registros")
             hechos.append("Base " + tipo)
+        for l in d.get("seguimientos") or []:
+            if not (isinstance(l, dict) and LISTA_RE.match(str(l.get("id", ""))) and PERIODO_RE.match(str(l.get("periodo", "")))
+                    and isinstance(l.get("items"), list) and isinstance(l.get("cols"), list) and len(l["items"]) <= 20000):
+                abort(400, "Lista de seguimiento con formato inesperado.")
+            items = []
+            for it in l["items"]:
+                if not (isinstance(it, dict) and CODIGO_RE.match(str(it.get("c", "")))):
+                    continue
+                p = it.get("p")
+                ok = (isinstance(p, list) and len(p) == 2 and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in p)
+                      and 12.5 <= p[0] <= 15 and -91 <= p[1] <= -87)
+                items.append({"c": str(it["c"]), "n": str(it.get("n") or "")[:160], "sp": str(it.get("sp") or "")[:12],
+                              "d": str(it.get("d") or "")[:3], "p": [round(float(p[0]), 6), round(float(p[1]), 6)] if ok else None,
+                              "x": [str(v)[:300] for v in (it.get("x") or [])][:30]})
+            datos = {"nombre": str(l.get("nombre") or l["id"])[:80], "periodo": l["periodo"],
+                     "cols": [str(c)[:60] for c in l["cols"]][:30], "items": items}
+            archivo = str(l.get("name") or "")[:200]
+            cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
+                 "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
+                 "n = excluded.n, datos = excluded.datos",
+                 ("seg:" + l["id"], archivo, ahora(), len(items), a_json(datos)))
+            anotar("Seguimiento " + datos["nombre"], f"{l['periodo']} · {archivo} · {len(items)} clientes")
+            hechos.append("Seguimiento " + datos["nombre"])
         cn.commit()
         return jsonify(ok=True, hechos=hechos)
 
@@ -451,7 +504,46 @@ def create_app(config=None):
         def base(t, defecto):
             r = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (t,))
             return json.loads(r["datos"]) if r else defecto
-        return jsonify(clientes=base("clientes", []), coords=base("coords", {}))
+        listas = []
+        for r in cn.todos("SELECT tipo, archivo, cargado, n, datos FROM seg_bases WHERE tipo LIKE ? ORDER BY tipo", ("seg:%",)):
+            l = json.loads(r["datos"])
+            vis = {v["codigo"]: {"cuando": v["cuando"], "rol": v["rol"]} for v in cn.todos(
+                "SELECT codigo, cuando, rol FROM seg_visitas WHERE lista = ? AND periodo = ?", (r["tipo"][4:], l["periodo"]))}
+            listas.append(dict(id=r["tipo"][4:], nombre=l["nombre"], periodo=l["periodo"], archivo=r["archivo"],
+                               cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis))
+        return jsonify(clientes=base("clientes", []), coords=base("coords", {}), listas=listas)
+
+    @app.post("/api/visitas")
+    @requiere()
+    def visita():
+        """Marca (o desmarca) la visita a un cliente de una lista de seguimiento, para el periodo vigente de la lista."""
+        d = request.get_json(silent=True) or {}
+        lista, codigo = str(d.get("lista", "")), str(d.get("codigo", ""))
+        if not (LISTA_RE.match(lista) and CODIGO_RE.match(codigo)):
+            abort(400)
+        cn = db()
+        r = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", ("seg:" + lista,))
+        if not r:
+            abort(404)
+        periodo = json.loads(r["datos"])["periodo"]
+        cn.q("DELETE FROM seg_visitas WHERE lista = ? AND periodo = ? AND codigo = ?", (lista, periodo, codigo))
+        cuando = None
+        if d.get("hecho"):
+            cuando = ahora()
+            cn.q("INSERT INTO seg_visitas (lista, periodo, codigo, cuando, rol) VALUES (?, ?, ?, ?, ?)",
+                 (lista, periodo, codigo, cuando, g.rol))
+        cn.commit()
+        return jsonify(ok=True, cuando=cuando)
+
+    @app.post("/api/seguimientos/<lista>/quitar")
+    @requiere("admin")
+    def quitar_lista(lista):
+        if not LISTA_RE.match(lista):
+            abort(400)
+        n = db().q("DELETE FROM seg_bases WHERE tipo = ?", ("seg:" + lista,)).rowcount
+        anotar("Quitar seguimiento", lista)
+        db().commit()
+        return jsonify(ok=bool(n))
 
     @app.post("/api/planes/<fecha>/quitar")
     @requiere("admin")
@@ -465,6 +557,7 @@ def create_app(config=None):
 
     @app.errorhandler(400)
     @app.errorhandler(403)
+    @app.errorhandler(404)
     @app.errorhandler(413)
     def error_api(e):
         if request.path.startswith("/api/"):

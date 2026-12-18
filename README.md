@@ -4,8 +4,10 @@ App web (celular y computadora) para saber **en qué ruta de reparto va un clien
 número de parada, ventana de llegada y salida, cajas, órdenes, vehículo y el RTI con WhatsApp. Incluye el
 roadmap de cada ruta en orden de visita (con la hora actual marcada), la **sábana de cada BDR** (sus clientes
 planificados, agrupados por la ruta de reparto que los lleva, con el teléfono de cada RTI y botón para enviársela por
-WhatsApp) y el directorio de BDR y RTIs, y el **mapa de clientes** por ruta de venta, con filtro por día de visita
-(L, M, R, J, V, S), subcanal y entrega del día, «Cómo llegar» en Google Maps o Waze y «Cerca de mí».
+WhatsApp) y el directorio de BDR y RTIs, y el **mapa de clientes**: todos los BDR con su sector (o los que elijas), capas para las listas de seguimiento del
+mes con avance de visitas por BDR (se marcan desde el mapa), filtros por día de visita, subcanal, entrega del día y
+pendientes, búsqueda en el mapa, pantalla completa, «Cómo llegar» en Google Maps o Waze y «Cerca de mí».
+Las coordenadas fuera de la zona del CD se marcan como dudosas y no se usan para llegar.
 
 Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su propio repositorio: Flask + PostgreSQL en Railway.
 
@@ -18,6 +20,7 @@ Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su
 | `BASE_BDR_*.xlsx` | Cuando cambie | `Ruta_New_SAP`, `TITULARES` |
 | `BASE_CH_*.xlsx` (base de clientes) | Cuando cambien las carteras | `Codigo` + `RUTA NVA` (SP…), y si vienen: `DIA NVO`, `Frec_New`, `SubCanal`, `direccion`, `CAJAS TOTALES 3M`. La usan **BDR** y **Mapa** |
 | Coordenadas (cualquier Excel) | Una vez, y al agregar clientes | Código de cliente + `Latitud` + `Longitud` (o una columna `Coordenadas` con «lat, long»). Si vienen dentro de BASE_CH, también sirven |
+| Listas de seguimiento del mes (Cero compra, Foco ICE…) | Cada mes | Código de cliente + latitud/longitud + lo que traiga (ruta, día, equipo, cuota…). El nombre y el mes salen del archivo (`…0_COMPRA…`, `…ICE…`, fecha `18-12-2026`). Cargar otra vez el mismo mes la reemplaza sin perder las visitas marcadas; un mes nuevo empieza de cero |
 
 Los Excel se leen en el navegador de quien los carga; el servidor guarda el resultado en PostgreSQL y todo el
 equipo lo ve. Cargar otra vez la misma fecha la reemplaza. El historial de días queda guardado.

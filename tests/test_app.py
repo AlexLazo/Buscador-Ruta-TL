@@ -28,7 +28,7 @@ def preparar(url):
     if url.startswith("postgres"):
         import psycopg
         with psycopg.connect(url) as cn:
-            cn.execute("DROP TABLE IF EXISTS seg_planes, seg_bases, seg_bitacora")
+            cn.execute("DROP TABLE IF EXISTS seg_planes, seg_bases, seg_bitacora, seg_visitas")
     a = nueva(url)
     with a.app_context():
         modulo.crear_esquema()
@@ -72,7 +72,7 @@ def probar(url):
     assert d["cur"] == "2026-12-07" and len(d["plan"]["stops"]) == 3
     assert d["rtis"][0]["n"] == "Carlos Alexis Soriano" and d["maestro"] == {"14409725": "SP0170"}  # solo los del plan
     assert d["cartera"] == {"SP0170": 2, "SP0171": 1}
-    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170", "visita": None, "ubic": None}
+    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170", "seguimientos": [], "visita": None, "cliente": None, "ubic": None}
     assert d["log"] == []                                    # la bitácora solo la ve el TL
     assert len(c2.get("/api/datos").get_json()["log"]) == 4
 
@@ -90,6 +90,39 @@ def probar(url):
     m = c.get("/api/mapa").get_json()
     assert m["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]
     assert m["coords"] == {"14409725": [14.0333, -88.9333]}
+    # Las coordenadas se suman a las que ya había
+    c2.post("/api/cargar", headers=H, json={"coords": {"name": "otra.xlsx", "map": {"13158156": [14.1, -89.0]}}})
+    assert c.get("/api/mapa").get_json()["coords"] == {"14409725": [14.0333, -88.9333], "13158156": [14.1, -89.0]}
+
+    # Listas de seguimiento del mes y visitas (el equipo también marca)
+    lista = {"id": "cero-compra", "nombre": "Cero compra", "periodo": "2026-12", "name": "CERO.xlsx", "cols": ["Equipo"],
+             "items": [{"c": "14409725", "n": "BETANIA", "sp": "SP0170", "d": "L", "p": [14.03, -88.93], "x": ["Beer / Nabs"]},
+                       {"c": "13158156", "n": "BARATILLO", "sp": "SP0170", "d": "J", "p": [40.0, -3.0], "x": [""]}]}
+    assert c.post("/api/cargar", headers=H, json={"seguimientos": [lista]}).status_code == 403
+    assert c2.post("/api/cargar", headers=H, json={"seguimientos": [dict(lista, id="Mal Id")]}).status_code == 400
+    assert c2.post("/api/cargar", headers=H, json={"seguimientos": [lista]}).status_code == 200
+    l = c.get("/api/mapa").get_json()["listas"][0]
+    assert l["id"] == "cero-compra" and l["periodo"] == "2026-12" and l["items"][1]["p"] is None and l["visitas"] == {}
+    r = c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True}).get_json()
+    assert r["ok"] and r["cuando"]
+    sg = c.get("/api/cliente/14409725").get_json()["seguimientos"]
+    assert sg[0]["nombre"] == "Cero compra" and sg[0]["visitado"]
+    assert c.get("/api/mapa").get_json()["listas"][0]["visitas"]["14409725"]["rol"] == "equipo"
+    c2.post("/api/cargar", headers=H, json={"seguimientos": [lista]})               # recargar el mismo mes no borra visitas
+    assert "14409725" in c.get("/api/mapa").get_json()["listas"][0]["visitas"]
+    c2.post("/api/cargar", headers=H, json={"seguimientos": [dict(lista, periodo="2027-01")]})   # mes nuevo: de cero
+    assert c.get("/api/mapa").get_json()["listas"][0]["visitas"] == {}
+    c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True})
+    c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": False})
+    assert c.get("/api/mapa").get_json()["listas"][0]["visitas"] == {}
+    assert c.post("/api/visitas", headers=H, json={"lista": "no-existe", "codigo": "1"}).status_code == 404
+    assert c.post("/api/seguimientos/cero-compra/quitar", json={}, headers=H).status_code == 403
+    assert c2.post("/api/seguimientos/cero-compra/quitar", json={}, headers=H).get_json()["ok"]
+    assert c.get("/api/mapa").get_json()["listas"] == []
+    # Las respuestas grandes viajan comprimidas
+    gr = c.get("/api/mapa", headers={"Accept-Encoding": "gzip"})
+    assert gr.status_code == 200
+
     h = c.get("/api/cliente/14409725").get_json()
     assert h["visita"] == ["L", 1, "TIENDA"] and h["ubic"] == [14.0333, -88.9333] and h["ruta_venta"] == "SP0170"
 
