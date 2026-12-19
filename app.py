@@ -30,6 +30,7 @@ LISTA_RE = re.compile(r"^[a-z0-9-]{2,40}$")
 PERIODO_RE = re.compile(r"^\d{4}-\d{2}$")
 CODIGO_RE = re.compile(r"^\d{1,15}$")
 DESARROLLO = "solo-para-desarrollo"
+VERSION = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "local")[:7]
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS seg_planes (
@@ -320,7 +321,7 @@ def create_app(config=None):
     def salud():
         try:
             db().q("SELECT 1")
-            return jsonify(ok=True, base="postgresql" if db().pg else "sqlite")
+            return jsonify(ok=True, base="postgresql" if db().pg else "sqlite", version=VERSION)
         except Exception:
             return jsonify(ok=False), 503
 
@@ -387,7 +388,7 @@ def create_app(config=None):
         en_plan = {s.get("c") for s in (plan or {}).get("stops", []) if isinstance(s, dict) and not s.get("L")}
         return jsonify(fechas=fechas, cur=f, plan=plan, rtis=base("rti", []), bdr=base("bdr", []),
                        maestro={c: mapa[c] for c in en_plan if c in mapa}, cartera=cartera, files=files,
-                       rol=g.rol, log=log, hoy=hoy())
+                       rol=g.rol, log=log, hoy=hoy(), version=VERSION)
 
     @app.get("/api/cliente/<codigo>")
     @requiere()

@@ -336,7 +336,7 @@ const hm=m=>m==null?'—':pad(Math.floor(m/60)%24)+':'+pad(m%60);
 const dur=m=>m==null?'—':Math.floor(m/60)+' h '+pad(m%60)+' min';
 const fmtN=(n,d=0)=>n==null?'—':n.toLocaleString('es-SV',{minimumFractionDigits:d,maximumFractionDigits:d});
 const ROL=document.body.dataset.rol,ADM=ROL==='admin';
-let S={fechas:[],cur:null,plan:null,rtis:[],bdr:[],maestro:{},files:{},log:[]},D=null,falla=false;
+let S={fechas:[],cur:null,plan:null,rtis:[],bdr:[],maestro:{},files:{},log:[]},D=null,falla=false,sigFiles='';
 
 /* ---------- fechas y horas ---------- */
 const serialYMD=s=>{const d=new Date(Math.round((s-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())};
@@ -364,7 +364,7 @@ async function api(url,body){
   return j;
 }
 async function cargarDatos(fecha){
-  try{const d=await api('/api/datos'+(fecha?'?fecha='+encodeURIComponent(fecha):''));S=d;falla=false}
+  try{const d=await api('/api/datos'+(fecha?'?fecha='+encodeURIComponent(fecha):''));S=d;falla=false;const sg=JSON.stringify(S.files||{});if(sg!==sigFiles){sigFiles=sg;M=null;firma=''}}
   catch(e){falla=true}
   derive();renderAll();
 }
@@ -853,6 +853,8 @@ function renderCargar(){
   $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Base de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'BASE_CH: código, ruta SP, día de visita… Lo usan BDR y Mapa')+c('Coordenadas de clientes',!!f.coords,f.coords?f.coords.name+' · '+fmtN(f.coords.n)+' con ubicación':'Código de cliente + latitud + longitud. Lo usa el Mapa');
   $('#planes').innerHTML=S.fechas.length?'<h3 style="margin-bottom:8px">Planificaciones guardadas <span class="mut" style="font:500 14px var(--fb)">'+S.fechas.length+'</span></h3><ul class="ppl planes">'+S.fechas.slice(0,30).map(q=>'<li><span class="nm">'+esc(fLarga(q.fecha))+(q.fecha===S.cur?' · en uso':'')+'<span class="tl">'+esc(q.archivo)+' · '+q.rutas+' rutas · '+fmtN(q.visitas)+' visitas · '+esc(q.cargado)+'</span></span><span class="acc">'+(q.fecha!==S.cur?'<button class="btn sm" data-act="plan" data-d="'+esc(q.fecha)+'">Usar</button>':'')+'<button class="btn sm" data-act="delplan" data-d="'+esc(q.fecha)+'">Quitar</button></span></li>').join('')+'</ul>':'';
   const segs=Object.entries(S.files||{}).filter(([t])=>t.startsWith('seg:'));
+  const fb=S.files||{};
+  $('#estado').insertAdjacentHTML('afterbegin','<div class="est" style="grid-column:1/-1"><div class="t"><span>Lo que tiene guardado la app</span><span class="mut mono" style="font-size:12px">versión '+esc(S.version||'')+'</span></div><small>Base de clientes: '+(fb.maestro?fmtN(fb.maestro.n)+' ('+esc(fb.maestro.name)+')':'no cargada')+' · Coordenadas: '+(fb.coords?fmtN(fb.coords.n):'0')+(segs.length?' · '+segs.map(([t,x])=>esc(t.slice(4))+': '+fmtN(x.n)).join(' · '):' · Sin listas de seguimiento')+'</small></div>');
   $('#planes').innerHTML+=segs.length?'<h3 style="margin:16px 0 8px">Listas de seguimiento</h3><ul class="ppl planes">'+segs.map(([t,x])=>'<li><span class="nm">'+esc(t.slice(4))+'<span class="tl">'+esc(x.name)+' · '+fmtN(x.n)+' clientes · '+esc(x.when)+'</span></span><span class="acc"><button class="btn sm" data-act="quitarlista" data-id="'+esc(t.slice(4))+'">Quitar</button></span></li>').join('')+'</ul>':'';
   $('#log').innerHTML=S.log&&S.log.length?'<h3 style="margin-bottom:8px">Últimos movimientos</h3><ul class="ppl planes">'+S.log.map(x=>'<li><span class="nm">'+esc(x.accion)+'<span class="tl">'+esc(x.cuando)+' · '+esc(x.detalle)+'</span></span><span></span></li>').join('')+'</ul>':'';
 }
