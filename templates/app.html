@@ -816,7 +816,7 @@ async function renderMapa(forzar){
   const hay=E.some(e=>e.p&&(!e.dud||MF.dud));$('#mwrap').hidden=!hay&&!M.hayBase&&!M.listas.length;
   if(!$('#mwrap').hidden){
     try{await cargarLeaflet()}catch(e){info.innerHTML='<p class="nota">No se pudo abrir el mapa. Revisa la conexión.</p>';return}
-    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:true}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(mapaL);capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
+    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:true}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
       const z=()=>mapaL.getContainer().classList.toggle('lejos',mapaL.getZoom()<12);mapaL.on('zoomend',z);z();
       mapaL.on('popupopen',()=>$('#mwrap').classList.add('pop-abierto'));mapaL.on('popupclose',()=>$('#mwrap').classList.remove('pop-abierto'))}
     mapaL.getContainer().classList.toggle('pocos',MF.sps.length>0&&MF.sps.length<=4);
