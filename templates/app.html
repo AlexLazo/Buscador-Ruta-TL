@@ -699,7 +699,9 @@ function renderBdr(sp){
 const DIAS=[['L','Lunes'],['M','Martes'],['R','Miércoles'],['J','Jueves'],['V','Viernes'],['S','Sábado']],DIAN=Object.fromEntries(DIAS);
 const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#0f9d9a','#f032e6','#9a6324','#1f77b4','#b5172f','#6b8e23','#000075','#c99400','#e377c2','#17becf','#5c5c5c'];
 /* Zona de reparto del CD Chalatenango, amplia: una coordenada fuera de aquí se toma como dudosa */
-const ZONA={la:[13.80,14.50],lo:[-89.50,-88.55]};
+const ZONA={la:[13.75,14.50],lo:[-89.50,-88.55]};
+const CIUD=[['San Salvador',13.69,-89.19],['Soyapango',13.71,-89.14],['Santa Tecla',13.67,-89.28],['Apopa',13.80,-89.18],['San Miguel',13.48,-88.18],['Usulután',13.35,-88.44],['Sonsonate',13.72,-89.72],['Zacatecoluca',13.50,-88.87],['Cojutepeque',13.72,-88.93],['San Vicente',13.64,-88.78],['Ahuachapán',13.92,-89.85],['La Libertad',13.49,-89.32],['Santa Ana',13.99,-89.56],['Quezaltepeque',13.83,-89.27],['Chalatenango',14.04,-88.94]];
+const cerca=p=>CIUD.reduce((m,c)=>{const d=(c[1]-p[0])**2+((c[2]-p[1])*Math.cos(p[0]*Math.PI/180))**2;return d<m[1]?[c[0],d]:m},['',1e9])[0];
 const enZona=p=>!!p&&p[0]>=ZONA.la[0]&&p[0]<=ZONA.la[1]&&p[1]>=ZONA.lo[0]&&p[1]<=ZONA.lo[1];
 const SIGLA={'cero-compra':'0','foco-ice':'ICE'},LCOL={'cero-compra':'#b42318','foco-ice':'#6d28d9'};
 const sigla=l=>SIGLA[l.id]||l.nombre.slice(0,3).toUpperCase(),lcol=(l,i)=>LCOL[l.id]||['#0b7285','#a61e4d','#5f3dc4','#2b8a3e'][i%4];
@@ -772,13 +774,15 @@ function dibujarMarcas(reencuadrar=true){
   if(MF.sect){const g={};for(const e of vis)if(!e.dud)(g[e.sp]||(g[e.sp]=[])).push(e.p);
     for(const sp in g){const h=casco(g[sp]),col=colorSp(sp);if(h)L.polygon(h,{color:col,weight:1.5,dashArray:'4 4',fillColor:col,fillOpacity:.07,interactive:false}).addTo(capaS);
       const ce=g[sp].reduce((a,p)=>[a[0]+p[0]/g[sp].length,a[1]+p[1]/g[sp].length],[0,0]);L.marker(ce,{icon:L.divIcon({className:'',html:'<div class="slab">'+esc(sp)+(corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)}}
-  const b=vis.filter(e=>!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar){encuadrar();setTimeout(encuadrar,120)}
+  const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar){encuadrar();setTimeout(encuadrar,120)}
 }
 function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it.n||(b&&b[1])||'';
   return'<li class="'+(vv?'hecho':'')+'"><span class="nm">'+esc(n)+'<span class="tl">'+esc(it.c)+(it.d||(b&&b[3])?' · '+esc(DIAN[it.d||b[3]]||it.d):'')+(it.x[0]?' · '+esc(it.x.filter(Boolean).slice(0,2).join(' · ')):'')+(pt.dud?' · ubicación dudosa':!pt.p?' · sin ubicación':'')+'<br>'+esc((b&&b[6])||'')+'</span></span><span class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+'<button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(it.c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓':'Visitado')+'</button></span></li>'}
 function infoMapa(){
   const box=$('#mapaInfo'),en=E.filter(e=>e.p&&!e.dud).length,dud=E.filter(e=>e.dud).length,sin=E.filter(e=>!e.p).length;
   let h='<p class="nota">'+fmtN(E.length)+' clientes'+(MF.dia?' de visita del '+DIAN[MF.dia].toLowerCase():'')+' · '+fmtN(en)+' en el mapa'+(dud?' · '+fmtN(dud)+' con ubicación dudosa'+(MF.dud?'':' (no se muestran)'):'')+(sin?' · '+fmtN(sin)+' sin ubicación':'')+'</p>';
+  if(dud){const ds=E.filter(e=>e.dud),porC={};for(const e of ds){const c=cerca(e.p);porC[c]=(porC[c]||0)+1}
+    h+='<div class="card" style="border-color:var(--bad)"><h3 style="margin-bottom:6px;color:var(--bad)">'+fmtN(dud)+' cliente'+(dud>1?'s':'')+' con ubicación dudosa</h3><p class="mut">Sus coordenadas caen fuera de la zona del CD: '+Object.entries(porC).sort((a,b)=>b[1]-a[1]).map(([c,n])=>n+' cerca de '+esc(c)).join(', ')+'. Sus direcciones son de tu territorio, así que la ubicación se registró desde otro lugar. «Cómo llegar» los busca por nombre y dirección.</p><div class="acciones" style="margin-top:10px"><button class="btn sm'+(MF.dud?'':' pri')+'" type="button" data-act="verdud">'+(MF.dud?'Ocultarlos del mapa':'Mostrarlos en el mapa')+'</button><button class="btn sm" type="button" data-act="copydud">Copiar lista para corregir</button></div></div>'}
   if(cercaLista)h+=cercaLista;
   const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
   for(const l of M.listas){if(MF.vista!=='todos'&&l.id!==MF.vista)continue;const its=l.items.filter(dentro);if(!its.length)continue;
@@ -910,6 +914,8 @@ document.addEventListener('click',async e=>{
   if(a==='mcapa'){MF.vista=b.dataset.id;guardarMF();renderMapa()}
   if(a==='mtl'){MF.tl=b.dataset.tl;if(MF.tl)MF.sps=MF.sps.filter(sp=>tlDe(sp)===MF.tl);guardarMF();renderMapa()}
   if(a==='visita')marcarVisita(b);
+  if(a==='verdud'){MF.dud=!MF.dud;guardarMF();renderMapa()}
+  if(a==='copydud'){const t=E.filter(e=>e.dud).map(e=>{const b=M.B[e.c];return[e.c,e.n,e.sp+' '+nomBdr(e.sp),'registrada: '+e.p[0]+', '+e.p[1]+' (cerca de '+cerca(e.p)+')',b&&b[6]?'dirección: '+b[6]:''].filter(Boolean).join(' · ')}).join('\n');copiar('Clientes con ubicación fuera de la zona del CD Chalatenango\n'+t,b)}
   if(a==='mver'){$('#mBus').value='';verEnMapa(b.dataset.c)}
   if(a==='quitarlista'){if(armado!==b){armado=b;b.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{if(armado===b){armado=null;b.textContent='Quitar'}},4000);return}armado=null;try{await api('/api/seguimientos/'+encodeURIComponent(b.dataset.id)+'/quitar',{});M=null;firma='';await cargarDatos(S.cur)}catch(x){$('#msg').innerHTML='<p class="err">'+esc(x.message)+'</p>'}}
   if(a==='cerrarov')$('#ov').hidden=true;
