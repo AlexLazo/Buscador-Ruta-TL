@@ -55,7 +55,7 @@ nav.tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--fill)}
   <div class="w">
     <div class="fila">
       <div><small>Ventas · Chalatenango</small><h1>Seguimiento de clientes</h1></div>
-      <form class="salir" method="post" action="/salir"><span>{{ 'Team Leader' if rol == 'admin' else 'Equipo' }}</span><button>Salir</button></form>
+      <form class="salir" method="post" action="/salir"><span>{{ 'Team Leader' if rol == 'admin' else 'Equipo' }}{% if quien %} · {{ quien }}{% endif %}</span><button>Salir</button></form>
     </div>
     <div class="plan" id="plan">Cargando…</div>
     <div class="cif" id="cif" hidden></div>
@@ -721,6 +721,11 @@ const tlDe=sp=>{const b=bdrDe(sp);return b&&b.tm?b.tm.toUpperCase():''};
 const TLS=()=>[...new Set(SPS.map(tlDe).filter(Boolean))].sort();
 const corto=sp=>nomBdr(sp).split(' ').slice(0,2).join(' ');
 const visto=(l,c)=>!!(l.visitas&&l.visitas[c]);
+const puedeMarcar=l=>l.marca!=='tl'||ROL==='admin';
+const fVis=v=>v.cuando.slice(5,10).split('-').reverse().join('/')+(v.quien?' · '+v.quien:'');
+function botonVisita(l,c,largo){const vv=l.visitas[c];
+  if(!puedeMarcar(l))return'<button class="btn sm vis" type="button" disabled aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓ '+esc(fVis(vv)):'Visita del TL')+'</button>';
+  return'<button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓'+(largo?' '+esc(fVis(vv)):''):largo?'Marcar visitado':'Visitado')+'</button>'}
 /* Une la base y las listas de seguimiento en una entrada por cliente */
 function prepMapa(){
   M.B=Object.fromEntries(M.clientes.map(c=>[c[0],c]));
@@ -750,11 +755,11 @@ function popCliente(c){
   for(const l of ls){const it=l.by[c],vv=l.visitas[c];
     const fl=l.cols.map((k,i)=>it.x[i]?[k,it.x[i]]:null).filter(Boolean),dl=f=>'<dl>'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
     h+='<div class="seg"><b style="font-size:14px">'+esc(l.nombre)+'</b> <span class="mut">'+esc(fPer(l.periodo))+'</span>'+dl(fl.slice(0,4))+(fl.length>4?'<details><summary>Ver '+(fl.length-4)+' datos más</summary>'+dl(fl.slice(4))+'</details>':'')
-      +'<div class="acc"><button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓ '+esc(vv.cuando.slice(5,10).split('-').reverse().join('/')):'Marcar visitado')+'</button></div></div>'}
+      +'<div class="acc">'+botonVisita(l,c,true)+'</div></div>'}
   if(pt.dud)h+='<p class="dud">La ubicación registrada está fuera de la zona: «Cómo llegar» busca por nombre y dirección.</p>';
   return h+'<div class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+'<a class="btn sm" href="#cliente-'+esc(c)+'">Ficha</a></div></div>';
 }
-function encuadrar(){mapaL.invalidateSize();if(ultB)mapaL.fitBounds(ultB,{padding:[40,40],maxZoom:15})}
+function encuadrar(){const c=mapaL&&mapaL.getContainer();if(!c||!c.offsetWidth||!c.offsetHeight)return;try{mapaL.invalidateSize();if(ultB&&ultB.isValid())mapaL.fitBounds(ultB,{padding:[40,40],maxZoom:15})}catch(e){}}
 function casco(pts){/* polígono convexo (cadena monótona) */
   const p=pts.map(q=>[q[1],q[0]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(p.length<3)return null;
   const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
@@ -777,7 +782,7 @@ function dibujarMarcas(reencuadrar=true){
   const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar){encuadrar();setTimeout(encuadrar,120)}
 }
 function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it.n||(b&&b[1])||'';
-  return'<li class="'+(vv?'hecho':'')+'"><span class="nm">'+esc(n)+'<span class="tl">'+esc(it.c)+(it.d||(b&&b[3])?' · '+esc(DIAN[it.d||b[3]]||it.d):'')+(it.x[0]?' · '+esc(it.x.filter(Boolean).slice(0,2).join(' · ')):'')+(pt.dud?' · ubicación dudosa':!pt.p?' · sin ubicación':'')+'<br>'+esc((b&&b[6])||'')+'</span></span><span class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+'<button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(it.c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓':'Visitado')+'</button></span></li>'}
+  return'<li class="'+(vv?'hecho':'')+'"><span class="nm">'+esc(n)+'<span class="tl">'+esc(it.c)+(it.d||(b&&b[3])?' · '+esc(DIAN[it.d||b[3]]||it.d):'')+(it.x[0]?' · '+esc(it.x.filter(Boolean).slice(0,2).join(' · ')):'')+(pt.dud?' · ubicación dudosa':!pt.p?' · sin ubicación':'')+'<br>'+esc((b&&b[6])||'')+'</span></span><span class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+botonVisita(l,it.c,false)+'</span></li>'}
 function infoMapa(){
   const box=$('#mapaInfo'),en=E.filter(e=>e.p&&!e.dud).length,dud=E.filter(e=>e.dud).length,sin=E.filter(e=>!e.p).length;
   let h='<p class="nota">'+fmtN(E.length)+' clientes'+(MF.dia?' de visita del '+DIAN[MF.dia].toLowerCase():'')+' · '+fmtN(en)+' en el mapa'+(dud?' · '+fmtN(dud)+' con ubicación dudosa'+(MF.dud?'':' (no se muestran)'):'')+(sin?' · '+fmtN(sin)+' sin ubicación':'')+'</p>';
@@ -787,7 +792,7 @@ function infoMapa(){
   const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
   for(const l of M.listas){if(MF.vista!=='todos'&&l.id!==MF.vista)continue;const its=l.items.filter(dentro);if(!its.length)continue;
     const g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);const hechos=its.filter(it=>visto(l,it.c)).length,k='mapa|'+l.id,ab=abiertas[k]||new Set();
-    h+='<div><div class="abrir"><h3>'+esc(l.nombre)+' <span class="mut" style="font:500 14px var(--fb)">'+esc(fPer(l.periodo))+' · '+hechos+' de '+its.length+' visitados</span></h3></div>'
+    h+='<div><div class="abrir"><h3>'+esc(l.nombre)+' <span class="mut" style="font:500 14px var(--fb)">'+esc(fPer(l.periodo))+' · '+hechos+' de '+its.length+' visitados'+(l.marca==='tl'?' · visitas a cargo del TL':'')+'</span></h3></div>'
       +Object.keys(g).sort().map(sp=>{const lis=g[sp].sort((a,b)=>(visto(l,a.c)-visto(l,b.c))||((a.d||'')<(b.d||'')?-1:(a.d||'')>(b.d||'')?1:0)||a.n.localeCompare(b.n,'es')),hv=lis.filter(it=>visto(l,it.c)).length,pc=Math.round(hv/lis.length*100);
         if(MF.pend&&hv===lis.length)return'';
         return'<details class="sabana" data-k="'+esc(k)+'" data-r="'+esc(sp)+'"'+(ab.has(sp)?' open':'')+'><summary><div><b>'+esc(sp)+'</b> <span class="sb">· '+esc(corto(sp)||'')+'</span><div class="prog"><span class="sb">'+hv+' de '+lis.length+' visitados</span><span class="barra"><i style="width:'+pc+'%"></i></span></div></div><span class="chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary><ul class="ppl pend" style="border:0;border-radius:0">'+lis.filter(it=>!MF.pend||!visto(l,it.c)).map(it=>filaPend(l,it)).join('')+'</ul></details>'}).join('')+'</div>'}
@@ -826,7 +831,7 @@ async function renderMapa(forzar){
     mapaL.getContainer().classList.toggle('pocos',MF.sps.length>0&&MF.sps.length<=4);
     const f=JSON.stringify([MF,S.cur,M.listas.map(l=>[l.id,Object.keys(l.visitas).length]),Object.keys(M.coords).length]);
     if(f!==firma||forzar){const nuevo=JSON.stringify([MF,S.cur])!==JSON.stringify(JSON.parse(firma||'[null,null]').slice(0,2));firma=f;dibujarMarcas(nuevo)}
-    else setTimeout(()=>mapaL.invalidateSize(),60);
+    else setTimeout(()=>{const c=mapaL.getContainer();if(c.offsetWidth)mapaL.invalidateSize()},60);
   }
   infoMapa();
 }
@@ -843,13 +848,14 @@ function cercaDeMi(btn){
     infoMapa();
   },err=>{btn.textContent=o;cercaLista='<p class="nota">'+(err.code===1?'No diste permiso de ubicación. Actívalo para esta página en tu navegador.':'No se pudo obtener tu ubicación.')+'</p>';infoMapa()},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
-function verEnMapa(c){const m=marcas[c];if(!m){$('#mSug').hidden=true;return}const p=m.getLatLng();if($('#mwrap').classList.contains('full')===false)$('#mwrap').scrollIntoView({behavior:'smooth',block:'start'});mapaL.setView(p,Math.max(mapaL.getZoom(),16));setTimeout(()=>m.openPopup(),250);$('#mSug').hidden=true}
+function verEnMapa(c){const m=marcas[c];if(!m){$('#mSug').hidden=true;return}const p=m.getLatLng();if($('#mwrap').classList.contains('full')===false)$('#mwrap').scrollIntoView({behavior:'smooth',block:'start'});mapaL.setView(p,Math.max(mapaL.getZoom(),16));setTimeout(()=>{if(mapaL.getContainer().offsetWidth)m.openPopup()},250);$('#mSug').hidden=true}
 async function marcarVisita(b){
   const l=M.listas.find(x=>x.id===b.dataset.l),c=b.dataset.c;if(!l)return;const hecho=!visto(l,c);b.disabled=true;
-  try{const r=await api('/api/visitas',{lista:l.id,codigo:c,hecho});if(hecho)l.visitas[c]={cuando:r.cuando,rol:ROL};else delete l.visitas[c];
+  try{const r=await api('/api/visitas',{lista:l.id,codigo:c,hecho});if(hecho)l.visitas[c]={cuando:r.cuando,rol:ROL,quien:r.quien||''};else delete l.visitas[c];
     const abierto=marcas[c]&&marcas[c].isPopupOpen();await renderMapa();if(abierto&&marcas[c])marcas[c].openPopup()}
   catch(e){b.disabled=false;b.textContent='No se guardó, toca otra vez'}
 }
+const marcaDe=id=>{const f=(S.files||{})['seg:'+id];return f&&f.marca?f.marca:(id==='cero-compra'?'tl':'todos')};
 function renderEquipo(){
   const box=$('#eq'),f=norm($('#fe').value),ok=x=>!f||norm(x.r+' '+x.n+' '+(x.tm||'')).includes(f);
   if(!S.bdr.length&&!S.rtis.length){box.innerHTML='<div class="card vacio"><h2>Sin bases cargadas</h2><p class="mut">Carga la base de BDR y la de RTIs de distribución para ver el directorio.</p><a class="btn pri" href="#cargar">Cargar archivos</a></div>';return}
@@ -869,7 +875,7 @@ function renderCargar(){
   const segs=Object.entries(S.files||{}).filter(([t])=>t.startsWith('seg:'));
   const fb=S.files||{};
   $('#estado').insertAdjacentHTML('afterbegin','<div class="est" style="grid-column:1/-1"><div class="t"><span>Lo que tiene guardado la app</span><span class="mut mono" style="font-size:12px">versión '+esc(S.version||'')+'</span></div><small>Base de clientes: '+(fb.maestro?fmtN(fb.maestro.n)+' ('+esc(fb.maestro.name)+')':'no cargada')+' · Coordenadas: '+(fb.coords?fmtN(fb.coords.n):'0')+(segs.length?' · '+segs.map(([t,x])=>esc(t.slice(4))+': '+fmtN(x.n)).join(' · '):' · Sin listas de seguimiento')+'</small></div>');
-  $('#planes').innerHTML+=segs.length?'<h3 style="margin:16px 0 8px">Listas de seguimiento</h3><ul class="ppl planes">'+segs.map(([t,x])=>'<li><span class="nm">'+esc(t.slice(4))+'<span class="tl">'+esc(x.name)+' · '+fmtN(x.n)+' clientes · '+esc(x.when)+'</span></span><span class="acc"><button class="btn sm" data-act="quitarlista" data-id="'+esc(t.slice(4))+'">Quitar</button></span></li>').join('')+'</ul>':'';
+  $('#planes').innerHTML+=segs.length?'<h3 style="margin:16px 0 8px">Listas de seguimiento</h3><ul class="ppl planes">'+segs.map(([t,x])=>'<li><span class="nm">'+esc(t.slice(4))+'<span class="tl">'+esc(x.name)+' · '+fmtN(x.n)+' clientes · '+esc(x.when)+'</span></span><span class="acc"><button class="btn sm" data-act="permiso" data-id="'+esc(t.slice(4))+'">'+(marcaDe(t.slice(4))==='tl'?'Visitas: solo TL':'Visitas: todo el equipo')+'</button><button class="btn sm" data-act="quitarlista" data-id="'+esc(t.slice(4))+'">Quitar</button></span></li>').join('')+'</ul><p class="nota">Toca «Visitas» para elegir si las marca solo el TL o todo el equipo.</p>':'';
   $('#log').innerHTML=S.log&&S.log.length?'<h3 style="margin-bottom:8px">Últimos movimientos</h3><ul class="ppl planes">'+S.log.map(x=>'<li><span class="nm">'+esc(x.accion)+'<span class="tl">'+esc(x.cuando)+' · '+esc(x.detalle)+'</span></span><span></span></li>').join('')+'</ul>':'';
 }
 let view='buscar',arg=null;
@@ -917,6 +923,7 @@ document.addEventListener('click',async e=>{
   if(a==='verdud'){MF.dud=!MF.dud;guardarMF();renderMapa()}
   if(a==='copydud'){const t=E.filter(e=>e.dud).map(e=>{const b=M.B[e.c];return[e.c,e.n,e.sp+' '+nomBdr(e.sp),'registrada: '+e.p[0]+', '+e.p[1]+' (cerca de '+cerca(e.p)+')',b&&b[6]?'dirección: '+b[6]:''].filter(Boolean).join(' · ')}).join('\n');copiar('Clientes con ubicación fuera de la zona del CD Chalatenango\n'+t,b)}
   if(a==='mver'){$('#mBus').value='';verEnMapa(b.dataset.c)}
+  if(a==='permiso'){const id=b.dataset.id,nueva=marcaDe(id)==='tl'?'todos':'tl';b.disabled=true;try{await api('/api/seguimientos/'+encodeURIComponent(id)+'/permiso',{marca:nueva});const l=(M?M.listas:[]).find(x=>x.id===id);if(l)l.marca=nueva;if(S.files['seg:'+id])S.files['seg:'+id].marca=nueva;firma='';renderCargar()}catch(x){$('#msg').innerHTML='<p class="err">'+esc(x.message)+'</p>'}b.disabled=false}
   if(a==='quitarlista'){if(armado!==b){armado=b;b.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{if(armado===b){armado=null;b.textContent='Quitar'}},4000);return}armado=null;try{await api('/api/seguimientos/'+encodeURIComponent(b.dataset.id)+'/quitar',{});M=null;firma='';await cargarDatos(S.cur)}catch(x){$('#msg').innerHTML='<p class="err">'+esc(x.message)+'</p>'}}
   if(a==='cerrarov')$('#ov').hidden=true;
   if(a==='todas'){const k=S.cur+'|'+b.dataset.sp,all=[...document.querySelectorAll('#bdrBox details.sabana')],abrir=!all.every(d=>d.open);abiertas[k]=new Set(abrir?all.map(d=>d.dataset.r):[]);all.forEach(d=>d.open=abrir);b.textContent=abrir?'Cerrar todas':'Abrir todas'}

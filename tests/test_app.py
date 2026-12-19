@@ -35,8 +35,8 @@ def preparar(url):
     return a
 
 
-def entrar(c, clave):
-    return c.post("/entrar", data={"clave": clave})
+def entrar(c, clave, nombre=""):
+    return c.post("/entrar", data={"clave": clave, "nombre": nombre})
 
 
 def probar(url):
@@ -56,7 +56,7 @@ def probar(url):
     assert b"Menor ocupaci" not in c.get("/").data                  # Ventas no ve indicadores de Distribución
 
     c2 = a.test_client()
-    entrar(c2, "clave-admin")
+    entrar(c2, "clave-admin", "Manuel")
     assert b"Menor ocupaci" in c2.get("/").data
     assert c2.post("/api/cargar", json={"plans": [PLAN]}).status_code == 403             # falta cabecera
     r = c2.post("/api/cargar", headers=H, json={
@@ -110,11 +110,23 @@ def probar(url):
     assert c2.post("/api/cargar", headers=H, json={"seguimientos": [lista]}).status_code == 200
     l = c.get("/api/mapa").get_json()["listas"][0]
     assert l["id"] == "cero-compra" and l["periodo"] == "2026-12" and l["items"][1]["p"] is None and l["visitas"] == {}
+    l0 = c.get("/api/mapa").get_json()["listas"][0]
+    assert l0["marca"] == "tl"                                                   # Cero compra: solo el TL marca
+    r = c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True})
+    assert r.status_code == 403 and "solo el TL" in r.get_json()["error"]
+    r = c2.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True}).get_json()
+    assert r["ok"] and r["cuando"] and r["quien"] == "Manuel"
+    assert c.get("/api/mapa").get_json()["listas"][0]["visitas"]["14409725"]["quien"] == "Manuel"
+    assert c.post("/api/seguimientos/cero-compra/permiso", headers=H, json={"marca": "todos"}).status_code == 403
+    assert c2.post("/api/seguimientos/cero-compra/permiso", headers=H, json={"marca": "todos"}).get_json()["marca"] == "todos"
+    c2.post("/api/cargar", headers=H, json={"seguimientos": [lista]})               # recargar respeta el permiso elegido
+    assert c.get("/api/mapa").get_json()["listas"][0]["marca"] == "todos"
     r = c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True}).get_json()
-    assert r["ok"] and r["cuando"]
+    assert r["ok"]
     sg = c.get("/api/cliente/14409725").get_json()["seguimientos"]
     assert sg[0]["nombre"] == "Cero compra" and sg[0]["visitado"]
     assert c.get("/api/mapa").get_json()["listas"][0]["visitas"]["14409725"]["rol"] == "equipo"
+    assert c2.post("/api/seguimientos/cero-compra/permiso", headers=H, json={"marca": "nadie"}).status_code == 400
     c2.post("/api/cargar", headers=H, json={"seguimientos": [lista]})               # recargar el mismo mes no borra visitas
     assert "14409725" in c.get("/api/mapa").get_json()["listas"][0]["visitas"]
     c2.post("/api/cargar", headers=H, json={"seguimientos": [dict(lista, periodo="2027-01")]})   # mes nuevo: de cero

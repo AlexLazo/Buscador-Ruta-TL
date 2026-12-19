@@ -25,10 +25,12 @@ button{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--f
 <body>
 <main>
   <div><small>Ventas · Chalatenango</small><h1>Seguimiento de clientes</h1></div>
-  <p>Escribe la clave que te dio tu Team Leader. La sesión queda abierta 30 días en este dispositivo.</p>
+  <p>Escribe tu nombre y la clave que te dio tu Team Leader. Tu nombre queda en las visitas que marques. La sesión dura 30 días en este dispositivo.</p>
   <form method="post" action="/entrar">
+    <label for="nombre">Tu nombre</label>
+    <input id="nombre" name="nombre" type="text" autocomplete="name" maxlength="40" placeholder="Ej. Manuel Rosales" style="margin-bottom:14px">
     <label for="clave">Clave</label>
-    <input id="clave" name="clave" type="password" autocomplete="current-password" required autofocus>
+    <input id="clave" name="clave" type="password" autocomplete="current-password" required>
     {% if error %}<p class="err" role="alert" style="margin-top:8px">{{ error }}</p>{% endif %}
     <div style="margin-top:14px"><button>Entrar</button></div>
   </form>

@@ -87,6 +87,11 @@ def hoy():
     return datetime.now(TZ).strftime("%Y-%m-%d")
 
 
+def marca_de(lista, datos):
+    """Quién marca visitas: lo elegido en Cargar, o por defecto solo el TL en Cero compra."""
+    return datos.get("marca") or ("tl" if lista == "cero-compra" else "todos")
+
+
 def a_json(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
@@ -148,6 +153,10 @@ def crear_esquema():
     pk = "SERIAL PRIMARY KEY" if cn.pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
     for sentencia in [s.strip() for s in ESQUEMA.replace("{PK}", pk).split(";") if s.strip()]:
         cn.q(sentencia)
+    if cn.pg:
+        cn.q("ALTER TABLE seg_visitas ADD COLUMN IF NOT EXISTS quien TEXT")
+    elif "quien" not in [r["name"] for r in cn.todos("PRAGMA table_info(seg_visitas)")]:
+        cn.q("ALTER TABLE seg_visitas ADD COLUMN quien TEXT")
     cn.commit()
 
 
@@ -285,8 +294,10 @@ def create_app(config=None):
     def antes():
         g.rol = None
         rol = session.get("rol")
+        g.quien = ""
         if rol in ("admin", "equipo") and session.get("v") == _sello(rol):
             g.rol = rol
+            g.quien = session.get("quien") or ""
         elif rol:
             session.clear()
         if request.method == "POST":
@@ -341,7 +352,7 @@ def create_app(config=None):
                     FALLOS.pop(ip, None)
                     session.clear()
                     session.permanent = True
-                    session.update(rol=rol, v=_sello(rol))
+                    session.update(rol=rol, v=_sello(rol), quien=re.sub(r"\s+", " ", request.form.get("nombre", "")).strip()[:40])
                     return redirect(url_for("inicio"))
                 n += 1
                 FALLOS[ip] = (n, time.time() + 900 if n >= 5 else 0)
@@ -357,7 +368,7 @@ def create_app(config=None):
     @app.get("/")
     @requiere()
     def inicio():
-        return render_template("app.html", rol=g.rol)
+        return render_template("app.html", rol=g.rol, quien=g.quien)
 
     # ---------- API
 
@@ -381,6 +392,9 @@ def create_app(config=None):
                 return defecto
             return json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (t,))["datos"])
         files = {t: {"name": b["archivo"], "n": b["n"], "when": b["cargado"]} for t, b in bases.items()}
+        for t in files:
+            if t.startswith("seg:"):
+                files[t]["marca"] = marca_de(t[4:], json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (t,))["datos"]))
         log = (cn.todos("SELECT cuando, rol, accion, detalle FROM seg_bitacora ORDER BY id DESC LIMIT 8")
                if g.rol == "admin" else [])
         # El maestro puede ser de todo el país: al navegador solo van los clientes del plan y el tamaño de cada cartera.
@@ -490,8 +504,11 @@ def create_app(config=None):
                 items.append({"c": str(it["c"]), "n": str(it.get("n") or "")[:160], "sp": str(it.get("sp") or "")[:12],
                               "d": str(it.get("d") or "")[:3], "p": [round(float(p[0]), 6), round(float(p[1]), 6)] if ok else None,
                               "x": [str(v)[:300] for v in (it.get("x") or [])][:30]})
+            antes = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", ("seg:" + l["id"],))
+            marca = json.loads(antes["datos"]).get("marca") if antes else None
             datos = {"nombre": str(l.get("nombre") or l["id"])[:80], "periodo": l["periodo"],
-                     "cols": [str(c)[:60] for c in l["cols"]][:30], "items": items}
+                     "cols": [str(c)[:60] for c in l["cols"]][:30], "items": items,
+                     "marca": marca or ("tl" if l["id"] == "cero-compra" else "todos")}
             archivo = str(l.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
@@ -513,10 +530,11 @@ def create_app(config=None):
         listas = []
         for r in cn.todos("SELECT tipo, archivo, cargado, n, datos FROM seg_bases WHERE tipo LIKE ? ORDER BY tipo", ("seg:%",)):
             l = json.loads(r["datos"])
-            vis = {v["codigo"]: {"cuando": v["cuando"], "rol": v["rol"]} for v in cn.todos(
-                "SELECT codigo, cuando, rol FROM seg_visitas WHERE lista = ? AND periodo = ?", (r["tipo"][4:], l["periodo"]))}
+            vis = {v["codigo"]: {"cuando": v["cuando"], "rol": v["rol"], "quien": v["quien"] or ""} for v in cn.todos(
+                "SELECT codigo, cuando, rol, quien FROM seg_visitas WHERE lista = ? AND periodo = ?", (r["tipo"][4:], l["periodo"]))}
             listas.append(dict(id=r["tipo"][4:], nombre=l["nombre"], periodo=l["periodo"], archivo=r["archivo"],
-                               cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis))
+                               cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis,
+                               marca=marca_de(r["tipo"][4:], l)))
         return jsonify(clientes=base("clientes", []), coords=base("coords", {}), listas=listas)
 
     @app.post("/api/visitas")
@@ -531,15 +549,36 @@ def create_app(config=None):
         r = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", ("seg:" + lista,))
         if not r:
             abort(404)
-        periodo = json.loads(r["datos"])["periodo"]
+        datos = json.loads(r["datos"])
+        if marca_de(lista, datos) == "tl" and g.rol != "admin":
+            abort(403, "Las visitas de esta lista las marca solo el TL.")
+        periodo = datos["periodo"]
         cn.q("DELETE FROM seg_visitas WHERE lista = ? AND periodo = ? AND codigo = ?", (lista, periodo, codigo))
         cuando = None
         if d.get("hecho"):
             cuando = ahora()
-            cn.q("INSERT INTO seg_visitas (lista, periodo, codigo, cuando, rol) VALUES (?, ?, ?, ?, ?)",
-                 (lista, periodo, codigo, cuando, g.rol))
+            cn.q("INSERT INTO seg_visitas (lista, periodo, codigo, cuando, rol, quien) VALUES (?, ?, ?, ?, ?, ?)",
+                 (lista, periodo, codigo, cuando, g.rol, g.quien))
         cn.commit()
-        return jsonify(ok=True, cuando=cuando)
+        return jsonify(ok=True, cuando=cuando, quien=g.quien)
+
+    @app.post("/api/seguimientos/<lista>/permiso")
+    @requiere("admin")
+    def permiso_lista(lista):
+        """Quién marca las visitas de la lista: solo el TL («tl») o todo el equipo («todos»)."""
+        marca = (request.get_json(silent=True) or {}).get("marca")
+        if not LISTA_RE.match(lista) or marca not in ("tl", "todos"):
+            abort(400)
+        cn = db()
+        r = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", ("seg:" + lista,))
+        if not r:
+            abort(404)
+        datos = json.loads(r["datos"])
+        datos["marca"] = marca
+        cn.q("UPDATE seg_bases SET datos = ? WHERE tipo = ?", (a_json(datos), "seg:" + lista))
+        anotar("Permiso de visitas", f"{lista}: {'solo TL' if marca == 'tl' else 'todo el equipo'}")
+        cn.commit()
+        return jsonify(ok=True, marca=marca)
 
     @app.post("/api/seguimientos/<lista>/quitar")
     @requiere("admin")
