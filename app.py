@@ -460,6 +460,11 @@ def create_app(config=None):
                          if CODIGO_RE.match(str(c)) and isinstance(v, list) and len(v) == 2
                          and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in v)
                          and 12.5 <= v[0] <= 15 and -91 <= v[1] <= -87}
+            if tipo in ("maestro", "clientes") and not d.get("forzar"):
+                previo = cn.uno("SELECT n FROM seg_bases WHERE tipo = ?", (tipo,))
+                if previo and previo["n"] and len(valor) < previo["n"] * 0.5:
+                    abort(409, f"La base de clientes actual tiene {previo['n']} clientes y este archivo solo {len(valor)}; "
+                               "no la reemplacé. Si es una lista de seguimiento, debe traer latitud y longitud.")
             if tipo == "coords":
                 previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'coords'")
                 valor = {**(json.loads(previo["datos"]) if previo else {}), **valor}
@@ -558,6 +563,7 @@ def create_app(config=None):
     @app.errorhandler(400)
     @app.errorhandler(403)
     @app.errorhandler(404)
+    @app.errorhandler(409)
     @app.errorhandler(413)
     def error_api(e):
         if request.path.startswith("/api/"):

@@ -81,6 +81,13 @@ def probar(url):
     assert v == [{"fecha": "2026-12-07", "ruta": "DS0801", "k": 2, "tot": 2, "a": 481, "cj": 30}], v
     assert c.get("/api/cliente/abc").status_code == 400
 
+    # Un archivo chico no reemplaza una base grande (p. ej. una lista de seguimiento leída como base)
+    grande = {str(10000000 + i): "SP0170" for i in range(10)}
+    assert c2.post("/api/cargar", headers=H, json={"maestro": {"name": "BASE.xlsx", "map": grande}}).status_code == 200
+    r = c2.post("/api/cargar", headers=H, json={"maestro": {"name": "ICE.xlsx", "map": {"14409725": "SP0170"}}})
+    assert r.status_code == 409 and "no la reemplac" in r.get_json()["error"]
+    assert c2.post("/api/cargar", headers=H, json={"forzar": True, "maestro": {"name": "M.xlsx", "map": {"14409725": "SP0170", "99999999": "SP0170", "88888888": "SP0171"}}}).status_code == 200
+
     # Base completa y coordenadas para el mapa (las coordenadas fuera de El Salvador se descartan)
     r = c2.post("/api/cargar", headers=H, json={
         "clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5],

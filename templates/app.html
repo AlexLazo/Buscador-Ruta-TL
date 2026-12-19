@@ -474,6 +474,8 @@ async function handleFiles(files){
       }
     }catch(e){lines.push(['err',f.name+': no se pudo leer ('+e.message+').'])}
   }
+  const nb=S.files&&S.files.maestro&&S.files.maestro.n;
+  if(pay.maestro&&nb&&Object.keys(pay.maestro.map).length<nb*0.5){lines.push(['err',pay.maestro.name+': trae '+fmtN(Object.keys(pay.maestro.map).length)+' clientes y la base actual tiene '+fmtN(nb)+'; no reemplacé la base. Si es una lista de seguimiento, debe traer latitud y longitud.']);delete pay.maestro;delete pay.clientes}
   if(pay.plans.length||pay.rti||pay.bdr||pay.maestro||pay.coords||pay.seguimientos){
     try{await api('/api/cargar',pay);lines.push(['ok','Guardado en la base de datos. El equipo ya lo ve.'])}
     catch(e){lines.push(['err','No se pudo guardar en el servidor: '+e.message+'. Inténtalo de nuevo.'])}
@@ -785,7 +787,7 @@ function infoMapa(){
   box.innerHTML=h;
 }
 function chipsMapa(){
-  const capas=[{id:'base',nombre:'Todos los clientes',n:Object.keys(M.coords).filter(c=>M.B[c]).length,dis:!M.hayBase}].concat(M.listas.map(l=>({id:l.id,nombre:l.nombre,n:l.items.length,v:Object.keys(l.visitas).length,l})));
+  const capas=[{id:'base',nombre:'Todos los clientes',n:Object.keys(M.coords).filter(c=>M.B[c]&&enZona(M.coords[c])).length,dis:!M.hayBase}].concat(M.listas.map(l=>({id:l.id,nombre:l.nombre,n:l.items.length,v:Object.keys(l.visitas).length,l})));
   $('#mCapas').innerHTML=capas.map(k=>'<button type="button" data-act="mcapa" data-id="'+esc(k.id)+'" aria-pressed="'+(!k.dis&&!MF.off.includes(k.id))+'"'+(k.dis?' disabled title="Faltan las coordenadas de la base"':'')+'>'+(k.l?'<span class="sig" style="background:'+lcol(k.l,k.l.i)+'">'+esc(sigla(k.l))+'</span>':'')+esc(k.nombre)+' <small class="mut">'+(k.dis?'sin coordenadas':k.l?fmtN(k.n)+' · '+k.v+' ✓':fmtN(k.n)+' de '+fmtN(M.clientes.length)+' con ubicación')+'</small></button>').join('');
   const sps=new Set(MF.sps),cnt={};for(const e of entradasSinBdr())cnt[e.sp]=(cnt[e.sp]||0)+1;
   $('#mBdr').innerHTML='<button type="button" data-act="mbdr" data-sp="" aria-pressed="'+!sps.size+'">Todos los BDR</button>'+SPS.map(sp=>'<button type="button" data-act="mbdr" data-sp="'+esc(sp)+'" aria-pressed="'+sps.has(sp)+'"><i style="background:'+colorSp(sp)+'"></i>'+esc(sp)+' '+esc(corto(sp))+' <small>'+(cnt[sp]||0)+'</small></button>').join('');
