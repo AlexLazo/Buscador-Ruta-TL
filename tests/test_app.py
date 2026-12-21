@@ -134,6 +134,18 @@ def probar(url):
     assert l["id"] == "cero-compra" and l["periodo"] == "2026-12" and l["items"][1]["p"] is None and l["visitas"] == {}
     l0 = c.get("/api/mapa").get_json()["listas"][0]
     assert l0["marca"] == "tl"                                                   # Cero compra: solo el TL marca
+    # Mora: saldo, días y fecha de corte; el equipo puede marcar la visita
+    mora = {"id": "mora", "nombre": "Mora", "periodo": "2026-12", "corte": "2026-12-21", "name": "MORA_LA_21-12-2026.xlsx", "cols": ["Saldo en mora"],
+            "items": [{"c": "14409725", "n": "BETANIA", "sp": "SP0170", "d": "L", "p": None, "x": ["$79.15"], "m": 79.149, "dm": 13},
+                      {"c": "13158156", "n": "BARATILLO", "sp": "SP0170", "d": "J", "x": [], "m": "mucho", "dm": True}]}
+    assert c2.post("/api/cargar", headers=H, json={"seguimientos": [mora]}).status_code == 200
+    lm = next(x for x in c.get("/api/mapa").get_json()["listas"] if x["id"] == "mora")
+    assert lm["corte"] == "2026-12-21" and lm["marca"] == "todos"
+    assert lm["items"][0]["m"] == 79.15 and lm["items"][0]["dm"] == 13 and "m" not in lm["items"][1] and "dm" not in lm["items"][1]
+    sm = [x for x in c.get("/api/cliente/14409725").get_json()["seguimientos"] if x["nombre"] == "Mora"][0]
+    assert sm["m"] == 79.15 and sm["dm"] == 13 and sm["corte"] == "2026-12-21"
+    assert c.post("/api/visitas", headers=H, json={"lista": "mora", "codigo": "14409725", "hecho": True}).get_json()["ok"]
+    assert c2.post("/api/seguimientos/mora/quitar", headers=H).get_json()["ok"]
     r = c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True})
     assert r.status_code == 403 and "solo el TL" in r.get_json()["error"]
     r = c2.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True}).get_json()

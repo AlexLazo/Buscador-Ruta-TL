@@ -447,10 +447,12 @@ def create_app(config=None):
         segs = []
         for r in db().todos("SELECT tipo, datos FROM seg_bases WHERE tipo LIKE ? AND datos LIKE ?", ("seg:%", '%"c":"' + codigo + '"%')):
             l = json.loads(r["datos"])
-            if any(it.get("c") == codigo for it in l["items"]):
+            it = next((it for it in l["items"] if it.get("c") == codigo), None)
+            if it:
                 v = db().uno("SELECT cuando FROM seg_visitas WHERE lista = ? AND periodo = ? AND codigo = ?",
                              (r["tipo"][4:], l["periodo"], codigo))
-                segs.append(dict(nombre=l["nombre"], periodo=l["periodo"], visitado=v["cuando"] if v else None))
+                segs.append(dict(nombre=l["nombre"], periodo=l["periodo"], visitado=v["cuando"] if v else None,
+                                 corte=l.get("corte"), m=it.get("m"), dm=it.get("dm")))
         return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo), seguimientos=segs,
                        visita=[info[3], info[4], info[5]] if info else None,
                        cliente={"n": info[1], "dir": info[6]} if info else None,
@@ -532,14 +534,22 @@ def create_app(config=None):
                 p = it.get("p")
                 ok = (isinstance(p, list) and len(p) == 2 and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in p)
                       and 12.5 <= p[0] <= 15 and -91 <= p[1] <= -87)
-                items.append({"c": str(it["c"]), "n": str(it.get("n") or "")[:160], "sp": str(it.get("sp") or "")[:12],
-                              "d": str(it.get("d") or "")[:3], "p": [round(float(p[0]), 6), round(float(p[1]), 6)] if ok else None,
-                              "x": [str(v)[:300] for v in (it.get("x") or [])][:30]})
+                fila = {"c": str(it["c"]), "n": str(it.get("n") or "")[:160], "sp": str(it.get("sp") or "")[:12],
+                        "d": str(it.get("d") or "")[:3], "p": [round(float(p[0]), 6), round(float(p[1]), 6)] if ok else None,
+                        "x": [str(v)[:300] for v in (it.get("x") or [])][:30]}
+                # mora: saldo vencido y días de atraso
+                for k, conv in (("m", lambda v: round(float(v), 2)), ("dm", lambda v: int(round(float(v))))):
+                    v = it.get(k)
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e9:
+                        fila[k] = conv(v)
+                items.append(fila)
             antes = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", ("seg:" + l["id"],))
             marca = json.loads(antes["datos"]).get("marca") if antes else None
             datos = {"nombre": str(l.get("nombre") or l["id"])[:80], "periodo": l["periodo"],
                      "cols": [str(c)[:60] for c in l["cols"]][:30], "items": items,
                      "marca": marca or ("tl" if l["id"] == "cero-compra" else "todos")}
+            if FECHA_RE.match(str(l.get("corte") or "")):
+                datos["corte"] = l["corte"]
             archivo = str(l.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
@@ -564,7 +574,7 @@ def create_app(config=None):
             vis = {v["codigo"]: {"cuando": v["cuando"], "rol": v["rol"], "quien": v["quien"] or ""} for v in cn.todos(
                 "SELECT codigo, cuando, rol, quien FROM seg_visitas WHERE lista = ? AND periodo = ?", (r["tipo"][4:], l["periodo"]))}
             listas.append(dict(id=r["tipo"][4:], nombre=l["nombre"], periodo=l["periodo"], archivo=r["archivo"],
-                               cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis,
+                               cargado=r["cargado"], corte=l.get("corte"), cols=l["cols"], items=l["items"], visitas=vis,
                                marca=marca_de(r["tipo"][4:], l)))
         return jsonify(clientes=base_cacheada(cn, "clientes", clientes_limpios, []), coords=base("coords", {}),
                        tiers=base("tiers", {}), listas=listas)
