@@ -199,16 +199,34 @@ def base_cacheada(cn, tipo, transformar, defecto):
     r = cn.uno("SELECT archivo, cargado, n FROM seg_bases WHERE tipo = ?", (tipo,))
     if not r:
         return defecto
-    llave = (current_app.config["DATABASE_URL"], tipo, r["archivo"], r["cargado"], r["n"])
+    llave = (current_app.config["DATABASE_URL"], tipo, transformar.__name__, r["archivo"], r["cargado"], r["n"])
     if llave not in _BASES:
-        for k in [k for k in _BASES if k[:2] == llave[:2]]:
+        for k in [k for k in _BASES if k[:3] == llave[:3]]:
             del _BASES[k]
         _BASES[llave] = transformar(json.loads(cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (tipo,))["datos"]))
     return _BASES[llave]
 
 
+def limpio(x):
+    """Valor de una celda de la base: número, texto o vacío. Repara el «None» que guardaba una versión anterior."""
+    if x is None or isinstance(x, bool):
+        return None
+    if isinstance(x, (int, float)):
+        return x
+    t = str(x).strip()[:160]
+    return None if t in ("", "None", "null", "nan") else t
+
+
+def clientes_limpios(lista):
+    return [[limpio(x) for x in r] for r in lista]
+
+
+def clientes_por_codigo(lista):
+    return {r[0]: r for r in clientes_limpios(lista)}
+
+
 def clientes_actual(cn):
-    return base_cacheada(cn, "clientes", lambda lista: {r[0]: r for r in lista}, {})
+    return base_cacheada(cn, "clientes", clientes_por_codigo, {})
 
 
 def anotar(accion, detalle=""):
@@ -436,7 +454,7 @@ def create_app(config=None):
         return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo), seguimientos=segs,
                        visita=[info[3], info[4], info[5]] if info else None,
                        cliente={"n": info[1], "dir": info[6]} if info else None,
-                       ubic=base_cacheada(db(), "coords", lambda x: x, {}).get(codigo))
+                       ubic=base_cacheada(db(), "coords", dict, {}).get(codigo))
 
     @app.post("/api/cargar")
     @requiere("admin")
@@ -468,7 +486,7 @@ def create_app(config=None):
             if not isinstance(valor, list if campo == "list" else dict):
                 abort(400, f"Base {tipo} con formato inesperado.")
             if tipo == "clientes":
-                valor = [[str(x)[:160] if not isinstance(x, (int, float)) or isinstance(x, bool) else x for x in r[:8]]
+                valor = [[limpio(x) for x in r[:8]]
                          for r in valor if isinstance(r, list) and r and CODIGO_RE.match(str(r[0]))]
             if tipo == "coords":
                 valor = {str(c): [round(float(v[0]), 6), round(float(v[1]), 6)] for c, v in valor.items()
@@ -535,7 +553,7 @@ def create_app(config=None):
             listas.append(dict(id=r["tipo"][4:], nombre=l["nombre"], periodo=l["periodo"], archivo=r["archivo"],
                                cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis,
                                marca=marca_de(r["tipo"][4:], l)))
-        return jsonify(clientes=base("clientes", []), coords=base("coords", {}), listas=listas)
+        return jsonify(clientes=base_cacheada(cn, "clientes", clientes_limpios, []), coords=base("coords", {}), listas=listas)
 
     @app.post("/api/visitas")
     @requiere()

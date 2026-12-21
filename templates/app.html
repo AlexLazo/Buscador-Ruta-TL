@@ -212,7 +212,8 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 <style>
 .capas,.bdrf,.dias{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .capas button,.bdrf button,.dias button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
-.capas button[aria-pressed=true]{background:var(--dark);border-color:var(--dark);color:#f4f1ea}
+.capas button[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#1c1b19}.capas button[aria-pressed=true] small{color:#1c1b19;opacity:.75}
+.flab{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 0 -4px}
 .capas button[disabled]{opacity:.5;cursor:default}
 .capas .sig{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:7px;color:#fff;font:700 11px var(--fm)}
 .bdrf button[aria-pressed=true],.dias button[aria-pressed=true]{border-color:var(--fill);background:var(--gsoft)}
@@ -257,13 +258,17 @@ body[data-view=mapa] #cif{display:none}
 <section class="view" id="v-mapa" hidden>
   <div class="sec"><h2>Mapa de clientes</h2><p class="mut" id="mapaSub"></p></div>
   <div class="mfil" style="display:grid;gap:8px">
-    <div class="capas" id="mCapas" role="group" aria-label="Qué mostrar"></div>
+    <div class="flab">Qué ver</div>
+    <div class="capas" id="mCapas" role="group" aria-label="Qué ver"></div>
+    <div class="flab" id="mTlLab">Team Leader</div>
     <div class="bdrf" id="mTl" role="group" aria-label="Team Leader"></div>
+    <div class="flab">BDR <span style="text-transform:none;letter-spacing:0;font-weight:500">· puedes elegir varios</span></div>
     <div class="bdrf" id="mBdr" role="group" aria-label="BDR"></div>
+    <div class="flab">Día de visita</div>
     <div class="dias" id="mDia" role="group" aria-label="Día de visita"></div>
     <details class="mfmas"><summary>Más filtros</summary><div>
       <select id="mSc" aria-label="Subcanal" style="min-height:46px;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel)"></select>
-      <label class="tg"><input type="checkbox" id="mPend"> Solo pendientes de visita</label>
+      <label class="tg" id="mPendL"><input type="checkbox" id="mPend"> <span>Solo pendientes de visita</span></label>
       <label class="tg"><input type="checkbox" id="mHoy"> Solo los que llevan entrega en el plan del día</label>
       <label class="tg"><input type="checkbox" id="mSect"> Ver el sector de cada BDR</label>
       <label class="tg"><input type="checkbox" id="mDud"> Mostrar ubicaciones dudosas (fuera de la zona)</label>
@@ -721,6 +726,7 @@ const tlDe=sp=>{const b=bdrDe(sp);return b&&b.tm?b.tm.toUpperCase():''};
 const TLS=()=>[...new Set(SPS.map(tlDe).filter(Boolean))].sort();
 const corto=sp=>nomBdr(sp).split(' ').slice(0,2).join(' ');
 const visto=(l,c)=>!!(l.visitas&&l.visitas[c]);
+const vol=c=>{const v=(M.B[c]||[])[7];return typeof v==='number'&&v>0?v:0};
 const puedeMarcar=l=>l.marca!=='tl'||ROL==='admin';
 const fVis=v=>v.cuando.slice(5,10).split('-').reverse().join('/')+(v.quien?' · '+v.quien:'');
 function botonVisita(l,c,largo){const vv=l.visitas[c];
@@ -740,17 +746,20 @@ function punto(c){
 }
 function vistaOk(){if(MF.vista!=='todos'&&!M.listas.some(l=>l.id===MF.vista))MF.vista='todos'}
 function entradas(){
-  vistaOk();const out={},sps=new Set(MF.sps),lst=MF.vista==='todos'?M.listas:M.listas.filter(l=>l.id===MF.vista);
+  vistaOk();const out={},sps=new Set(MF.sps),todos=MF.vista==='todos';
   const pasa=(c,sp,dia)=>{const b=M.B[c];if(MF.tl&&tlDe(sp)!==MF.tl)return false;if(sps.size&&!sps.has(sp))return false;if(MF.dia&&(dia||(b&&b[3]))!==MF.dia)return false;if(MF.sc&&!(b&&b[5]===MF.sc))return false;if(MF.hoy&&!(D&&D.byCode[c]))return false;return true};
-  for(const l of lst){for(const it of l.items){if(!pasa(it.c,it.sp,it.d))continue;if(MF.pend&&visto(l,it.c))continue;const e=out[it.c]||(out[it.c]={c:it.c,n:it.n||(M.B[it.c]||[])[1]||'',sp:it.sp,dia:it.d,listas:[]});e.listas.push(l)}}
-  if(MF.vista==='todos'&&!MF.pend)for(const b of M.clientes){if(out[b[0]]||!pasa(b[0],b[2],b[3]))continue;const pt=M.coords[b[0]];if(!pt)continue;out[b[0]]={c:b[0],n:b[1],sp:b[2],dia:b[3],listas:[]}}
+  if(todos){/* toda la base por igual; quien está en una lista lo ve en su ficha */
+    for(const b of M.clientes)if(pasa(b[0],b[2],b[3]))out[b[0]]={c:b[0],n:b[1]||'',sp:b[2],dia:b[3],listas:[]};
+    for(const l of M.listas)for(const it of l.items)if(!out[it.c]&&!M.B[it.c]&&pasa(it.c,it.sp,it.d))out[it.c]={c:it.c,n:it.n||'',sp:it.sp,dia:it.d,listas:[]};
+  }else{const l=M.listas.find(x=>x.id===MF.vista);
+    for(const it of l.items){if(!pasa(it.c,it.sp,it.d))continue;if(MF.pend&&visto(l,it.c))continue;const e=out[it.c]||(out[it.c]={c:it.c,n:it.n||(M.B[it.c]||[])[1]||'',sp:it.sp,dia:it.d,listas:[]});e.listas.push(l)}}
   return Object.values(out).map(e=>Object.assign(e,punto(e.c)));
 }
 function popCliente(c){
   const b=M.B[c],v=D&&D.byCode[c],pt=punto(c),ls=M.listas.filter(l=>l.by[c]),it0=ls.length?ls[0].by[c]:null;
   const n=(it0&&it0.n)||(b&&b[1])||'',sp=(b&&b[2])||(it0&&it0.sp)||'',dia=(b&&b[3])||(it0&&it0.d)||'';
   let h='<div class="pop"><span class="mono">'+esc(c)+' · '+esc(sp)+'</span><br><b>'+esc(n)+'</b><br><span class="mut">'+esc(nomBdr(sp)+(dia?' · visita '+(DIAN[dia]||dia):'')+(b&&b[4]===0.5?' (quincenal)':b&&b[4]===1?' (semanal)':''))+'</span>'
-    +(b&&b[5]?'<br>'+esc(b[5]):'')+(b&&b[6]?'<br><span class="mut">'+esc(b[6])+'</span>':'')+(b&&b[7]!=null?'<br>'+fmtN(b[7])+' cajas en 3 meses':'');
+    +(b&&b[5]?'<br>'+esc(b[5]):'')+(b&&b[6]?'<br><span class="mut">'+esc(b[6])+'</span>':'')+(b&&typeof b[7]==='number'?'<br>'+fmtN(b[7])+' cajas en 3 meses':'');
   if(v)h+=v.map(s=>'<div class="hoy">Entrega '+esc(fCorta(S.cur))+': '+esc(s.r)+' · parada '+s.k+' · '+hm(s.a)+'–'+hm(s.s)+'</div>').join('');
   for(const l of ls){const it=l.by[c],vv=l.visitas[c];
     const fl=l.cols.map((k,i)=>it.x[i]?[k,it.x[i]]:null).filter(Boolean),dl=f=>'<dl>'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
@@ -769,11 +778,11 @@ function casco(pts){/* polígono convexo (cadena monótona) */
 }
 function dibujarMarcas(reencuadrar=true){
   capa.clearLayers();capaS.clearLayers();marcas={};
-  const vis=E.filter(e=>e.p&&(!e.dud||MF.dud)),vmax=Math.max(1,...vis.map(e=>(M.B[e.c]||[])[7]||0));
+  const vis=E.filter(e=>e.p&&(!e.dud||MF.dud)),vmax=vis.reduce((m,e)=>Math.max(m,vol(e.c)),1);
   for(const e of vis){
     let m;
     if(e.listas.length){const ok=e.listas.every(l=>visto(l,e.c));m=L.marker(e.p,{icon:L.divIcon({className:'',html:'<div class="mk'+(ok?' ok':'')+(e.dud?' dud':'')+'" style="--c:'+colorSp(e.sp)+'">'+esc(e.listas.map(sigla).join('·'))+'</div>',iconSize:[0,0]}),keyboard:false,riseOnHover:true})}
-    else{const hoy=D&&D.byCode[e.c];m=L.circleMarker(e.p,{radius:4+8*Math.sqrt(((M.B[e.c]||[])[7]||0)/vmax),color:hoy?'#1c1b19':'#ffffff',weight:hoy?3:1.2,fillColor:colorSp(e.sp),fillOpacity:.85})}
+    else{const hoy=D&&D.byCode[e.c];m=L.circleMarker(e.p,{radius:4+8*Math.sqrt(vol(e.c)/vmax),color:hoy?'#1c1b19':'#ffffff',weight:hoy?3:1.2,fillColor:colorSp(e.sp),fillOpacity:.85})}
     m.bindPopup(()=>popCliente(e.c),{maxWidth:320,autoPanPaddingTopLeft:[10,80],autoPanPaddingBottomRight:[10,20]}).addTo(capa);marcas[e.c]=m;
   }
   if(MF.sect){const g={};for(const e of vis)if(!e.dud)(g[e.sp]||(g[e.sp]=[])).push(e.p);
@@ -785,12 +794,12 @@ function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it
   return'<li class="'+(vv?'hecho':'')+'"><span class="nm">'+esc(n)+'<span class="tl">'+esc(it.c)+(it.d||(b&&b[3])?' · '+esc(DIAN[it.d||b[3]]||it.d):'')+(it.x[0]?' · '+esc(it.x.filter(Boolean).slice(0,2).join(' · ')):'')+(pt.dud?' · ubicación dudosa':!pt.p?' · sin ubicación':'')+'<br>'+esc((b&&b[6])||'')+'</span></span><span class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+botonVisita(l,it.c,false)+'</span></li>'}
 function infoMapa(){
   const box=$('#mapaInfo'),en=E.filter(e=>e.p&&!e.dud).length,dud=E.filter(e=>e.dud).length,sin=E.filter(e=>!e.p).length;
-  let h='<p class="nota">'+fmtN(E.length)+' clientes'+(MF.dia?' de visita del '+DIAN[MF.dia].toLowerCase():'')+' · '+fmtN(en)+' en el mapa'+(dud?' · '+fmtN(dud)+' con ubicación dudosa'+(MF.dud?'':' (no se muestran)'):'')+(sin?' · '+fmtN(sin)+' sin ubicación':'')+'</p>';
+  let h='<p class="nota">'+fmtN(E.length)+(E.length===1?' cliente':' clientes')+(MF.dia?' de visita del '+DIAN[MF.dia].toLowerCase():'')+' · '+fmtN(en)+' en el mapa'+(dud?' · '+fmtN(dud)+' con ubicación dudosa'+(MF.dud?'':' (no se muestran)'):'')+(sin?' · '+fmtN(sin)+' sin ubicación':'')+'</p>';
   if(dud){const ds=E.filter(e=>e.dud),porC={};for(const e of ds){const c=cerca(e.p);porC[c]=(porC[c]||0)+1}
     h+='<div class="card" style="border-color:var(--bad)"><h3 style="margin-bottom:6px;color:var(--bad)">'+fmtN(dud)+' cliente'+(dud>1?'s':'')+' con ubicación dudosa</h3><p class="mut">Sus coordenadas caen fuera de la zona del CD: '+Object.entries(porC).sort((a,b)=>b[1]-a[1]).map(([c,n])=>n+' cerca de '+esc(c)).join(', ')+'. Sus direcciones son de tu territorio, así que la ubicación se registró desde otro lugar. «Cómo llegar» los busca por nombre y dirección.</p><div class="acciones" style="margin-top:10px"><button class="btn sm'+(MF.dud?'':' pri')+'" type="button" data-act="verdud">'+(MF.dud?'Ocultarlos del mapa':'Mostrarlos en el mapa')+'</button><button class="btn sm" type="button" data-act="copydud">Copiar lista para corregir</button></div></div>'}
   if(cercaLista)h+=cercaLista;
   const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
-  for(const l of M.listas){if(MF.vista!=='todos'&&l.id!==MF.vista)continue;const its=l.items.filter(dentro);if(!its.length)continue;
+  for(const l of M.listas){if(l.id!==MF.vista)continue;const its=l.items.filter(dentro);if(!its.length)continue;
     const g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);const hechos=its.filter(it=>visto(l,it.c)).length,k='mapa|'+l.id,ab=abiertas[k]||new Set();
     h+='<div><div class="abrir"><h3>'+esc(l.nombre)+' <span class="mut" style="font:500 14px var(--fb)">'+esc(fPer(l.periodo))+' · '+hechos+' de '+its.length+' visitados'+(l.marca==='tl'?' · visitas a cargo del TL':'')+'</span></h3></div>'
       +Object.keys(g).sort().map(sp=>{const lis=g[sp].sort((a,b)=>(visto(l,a.c)-visto(l,b.c))||((a.d||'')<(b.d||'')?-1:(a.d||'')>(b.d||'')?1:0)||a.n.localeCompare(b.n,'es')),hv=lis.filter(it=>visto(l,it.c)).length,pc=Math.round(hv/lis.length*100);
@@ -812,7 +821,7 @@ function chipsMapa(){
   $('#mDia').innerHTML=[['','Todos los días']].concat(DIAS).map(([k,n])=>'<button type="button" data-act="mfdia" data-d="'+k+'" aria-pressed="'+(MF.dia===k)+'" title="'+n+'">'+(k?k:n)+'</button>').join('');
   const scs=[...new Set(M.clientes.map(c=>c[5]).filter(Boolean))].sort();
   $('#mSc').innerHTML='<option value="">Todos los subcanales</option>'+scs.map(x=>'<option'+(MF.sc===x?' selected':'')+'>'+esc(x)+'</option>').join('');
-  $('#mHoy').checked=MF.hoy;$('#mHoy').disabled=!D;$('#mPend').checked=MF.pend;$('#mSect').checked=MF.sect;$('#mDud').checked=MF.dud;
+  $('#mHoy').checked=MF.hoy;$('#mHoy').disabled=!D;$('#mPend').checked=MF.pend&&MF.vista!=='todos';$('#mPend').disabled=MF.vista==='todos';$('#mPendL span').textContent=MF.vista==='todos'?'Solo pendientes de visita (elige Cero compra o Foco ICE arriba)':'Solo pendientes de visita';$('#mTlLab').hidden=!TLS().length;$('#mSect').checked=MF.sect;$('#mDud').checked=MF.dud;
 }
 function entradasSinBdr(){const g=MF.sps;MF.sps=[];const r=entradas();MF.sps=g;return r}
 async function renderMapa(forzar){

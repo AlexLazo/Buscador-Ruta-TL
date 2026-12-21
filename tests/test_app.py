@@ -96,6 +96,12 @@ def probar(url):
     assert r.status_code == 200, r.data
     m = c.get("/api/mapa").get_json()
     assert m["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]
+    # Celdas vacías quedan vacías (y se repara el «None» que guardaba una versión anterior)
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "B.xlsx", "list": [
+        ["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", None, "", "Calle", None], ["13158156", "X", "SP0170", "J", 1, "None", "None", "None"]]}})
+    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", None, None, "Calle", None],
+                                                       ["13158156", "X", "SP0170", "J", 1, None, None, None]]
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]}})
     assert m["coords"] == {"14409725": [14.0333, -88.9333]}
     # Las coordenadas se suman a las que ya había
     c2.post("/api/cargar", headers=H, json={"coords": {"name": "otra.xlsx", "map": {"13158156": [14.1, -89.0]}}})
