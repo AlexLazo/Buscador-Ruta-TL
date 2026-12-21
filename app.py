@@ -487,8 +487,16 @@ def create_app(config=None):
             if not isinstance(valor, list if campo == "list" else dict):
                 abort(400, f"Base {tipo} con formato inesperado.")
             if tipo == "clientes":
-                valor = [[limpio(x) for x in r[:8]]
+                valor = [[limpio(x) for x in (r + [None] * 8)[:8]]
                          for r in valor if isinstance(r, list) and r and CODIGO_RE.match(str(r[0]))]
+                campos = b.get("campos")
+                if isinstance(campos, list) and len(campos) == 8 and not all(campos):
+                    # el archivo no trae todas las columnas (p. ej. el de coordenadas no trae subcanal ni cajas):
+                    # lo que falta se conserva de la base guardada
+                    previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'clientes'")
+                    viejo = {r[0]: r for r in clientes_limpios(json.loads(previo["datos"]))} if previo else {}
+                    valor = [[v if campos[k] or r[0] not in viejo or k >= len(viejo[r[0]]) else viejo[r[0]][k]
+                              for k, v in enumerate(r)] for r in valor]
             if tipo == "coords":
                 valor = {str(c): [round(float(v[0]), 6), round(float(v[1]), 6)] for c, v in valor.items()
                          if CODIGO_RE.match(str(c)) and isinstance(v, list) and len(v) == 2

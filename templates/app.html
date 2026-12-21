@@ -429,14 +429,21 @@ function leerCoords(h,rows,hi){
 function parseMaestro(rows,hi){
   const h=rows[hi].map(norm),body=rows.slice(hi+1,hi+400),cc=colCodigo(h,body);if(cc<0)return null;
   let rc=-1;h.forEach((x,k)=>{if(rc>=0||k===cc)return;const vals=body.map(r=>txt((r||[])[k])).filter(Boolean);if(vals.length&&vals.filter(v=>/^SP\d/i.test(v)).length/vals.length>.5)rc=k});if(rc<0)return null;
-  const cn=hcol(h,/^NOMBRE ?NEGOCIO$/,/^(NOMBRE|NEGOCIO|RAZON SOCIAL)$/,/NOMBRE/),cd=hcol(h,/^DIA NVO$/,/^DIA( DE)? VISITA$/,/^DIA$/,/^DIA/),cf=hcol(h,/^FREC(_NEW|UENCIA)?$/,/^FREC/),
+  const cn=[hcol(h,/^NOMBRE ?NEGOCIO$/,/^(NOMBRE|NEGOCIO|RAZON SOCIAL)$/,/NOMBRE/),hcol(h,/^CLIENTE$/,/^NOMBRE ?(DEL )?CLIENTE$/)].find(k=>k>=0&&k!==cc&&k!==rc)??-1,cd=hcol(h,/^DIA NVO$/,/^DIA( DE)? VISITA$/,/^DIA$/,/^DIA/),cf=hcol(h,/^FREC(_NEW|UENCIA)?$/,/^FREC/),
         cs=hcol(h,/^SUB ?CANAL$/,/CANAL/),c1=hcol(h,/^DIRECCION$/),c2=hcol(h,/^DIRECCION ?2$/),cv=hcol(h,/^CAJAS TOTALES 3M$/,/CAJAS.*3M/,/^TOTAL.*3M$/),geo=leerCoords(h,rows,hi);
   const map={},clientes=[],coords={};let n=0,nc=0;
   for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const c=ckey(g(row,cc)),r=txt(g(row,rc)).toUpperCase();if(!c||!/^SP/.test(r))continue;
-    map[c]=r;n++;const f=numc(g(row,cf)),v=numc(g(row,cv));
+    map[c]=r;n++;const f=frecNum(g(row,cf)),v=numc(g(row,cv));
     clientes.push([c,txt(g(row,cn)),r,txt(g(row,cd)).toUpperCase().slice(0,3),f,txt(g(row,cs)),[txt(g(row,c1)),txt(g(row,c2))].filter(x=>/[A-Za-z0-9]{2}/.test(x)).join(' · '),v==null?null:Math.round(v*10)/10]);
     if(geo){const p=geo(row);if(p){coords[c]=p;nc++}}}
-  return n?{kind:'maestro',map,n,clientes,coords,nc}:null}
+  const campos=[true,cn>=0,true,cd>=0,cf>=0,cs>=0,c1>=0||c2>=0,cv>=0];
+  return n?{kind:'maestro',map,n,clientes,coords,nc,campos}:null}
+/* Frecuencia: número (1 = semanal, 0.5 = quincenal) o texto («SEMANAL», «15 DIAS»…) */
+const frecNum=v=>{const x=numc(v);if(x!=null)return x;const t=norm(v);return!t?null:/SEMANA/.test(t)&&!/2 SEMANAS/.test(t)?1:/QUINCE|15|2 SEMANAS/.test(t)?0.5:/MENSUAL|MES|30/.test(t)?0.25:null};
+/* Dos archivos de base: lo que trae el más reciente manda; lo que no trae se toma del otro */
+function unirBases(a,b){if(!a)return b;const by=Object.fromEntries(a.list.map(r=>[r[0],r]));
+  for(const r of b.list){const o=by[r[0]];by[r[0]]=o?r.map((v,k)=>b.campos[k]?v:o[k]):r}
+  return{name:a.name+' + '+b.name,list:Object.values(by),campos:a.campos.map((x,k)=>x||b.campos[k])}}
 function idLista(fname){
   const f=norm(String(fname).replace(/\.[a-z0-9]+$/i,'')).replace(/[_\s]+/g,' ');
   if(/(^| )(0|CERO) ?COMPRA/.test(f))return{id:'cero-compra',nombre:/FRIO/.test(f)?'Cero compra con equipo frío':'Cero compra'};
@@ -461,13 +468,14 @@ function parseSeguimiento(rows,hi,fname){
   return items.length?{kind:'seg',id,nombre,periodo,cols:det.map(k=>txt(raw[k])),items,np:items.filter(it=>enZona(it.p)).length,nd:items.filter(it=>it.p&&!enZona(it.p)).length}:null;
 }
 /* Tier del cliente: «Tier1», «TIER 1», «T1» o «1» quedan como «Tier 1» */
-const colTier=h=>h.findIndex(x=>/(^|[ _])TIER([ _]|$)|^TIER/.test(x));
+const colTier=(h,body)=>{const k=h.findIndex(x=>/(^|[ _])TIER([ _]|$)|^TIER/.test(x));if(k>=0)return k;
+  return h.findIndex((x,j)=>{const v=body.map(r=>txt((r||[])[j])).filter(Boolean);return v.length>0&&v.filter(z=>/^TIER\s*[-_.]?\s*\d{1,2}$/i.test(z)).length/v.length>.5})};
 const tierTxt=v=>{const t=txt(v).replace(/\s+/g,' ').trim();if(!t)return'';const m=t.match(/^(?:TIER|T)?\s*[-_.]?\s*(\d{1,2})(?:\.0+)?$/i);return m?'Tier '+(+m[1]):t.slice(0,30)};
-function parseTiers(rows,hi){const h=rows[hi].map(norm),cc=colCodigo(h,rows.slice(hi+1,hi+400)),tc=colTier(h);if(cc<0||tc<0)return null;const map={},cnt={};let n=0;
+function parseTiers(rows,hi){const h=rows[hi].map(norm),body=rows.slice(hi+1,hi+400),cc=colCodigo(h,body),tc=colTier(h,body);if(cc<0||tc<0)return null;const map={},cnt={};let n=0;
   for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc)),t=c&&tierTxt(g(row,tc));if(c&&/^\d{4,15}$/.test(c)&&t){map[c]=t;cnt[t]=(cnt[t]||0)+1;n++}}
   return n?{kind:'tier',map,n,cnt}:null}
 function parseCoords(rows,hi){const h=rows[hi].map(norm),cc=colCodigo(h,rows.slice(hi+1,hi+400)),geo=leerCoords(h,rows,hi);if(cc<0||!geo)return null;const map={};let n=0;for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc)),p=c&&geo(row);if(p){map[c]=p;n++}}return n?{kind:'coords',map,n}:null}
-function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER|^COD(IGO)?$/.test(x)));if(i>=0){const h=rows[i].map(norm),nd=rows.slice(i+1).filter(r=>r&&r.some(v=>v!=null&&v!=='')).length,geo=leerCoords(h,rows,i);const tc=colTier(h),tr=tc>=0?parseTiers(rows,i):null;
+function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER|^COD(IGO)?$/.test(x)));if(i>=0){const h=rows[i].map(norm),nd=rows.slice(i+1).filter(r=>r&&r.some(v=>v!=null&&v!=='')).length,geo=leerCoords(h,rows,i);const tc=colTier(h,rows.slice(i+1,i+400)),tr=tc>=0?parseTiers(rows,i):null;
     if(tr&&hcol(h,/^DIA/)<0){/* archivo de Tier (y quizá coordenadas): no toca la base */out.push(tr);const pc=geo&&parseCoords(rows,i);if(pc)out.push(pc);continue}
     const m=nd>1000?(parseMaestro(rows,i)||parseCoords(rows,i)):geo?(parseSeguimiento(rows,i,fname)||parseCoords(rows,i)):parseMaestro(rows,i);if(m||tr){if(m)out.push(m);if(tr)out.push(tr);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
 
@@ -485,7 +493,7 @@ async function handleFiles(files){
         if(x.kind==='plan'){for(const p of x.plans){pay.plans.push(p);ultima=!ultima||p.date>ultima?p.date:ultima;lines.push(['ok',f.name+': planificación del '+fLarga(p.date)+' · '+Object.keys(p.routes).length+' rutas, '+fmtN(p.stops.filter(s=>!s.L).length)+' visitas.'])}}
         else if(x.kind==='rti'){pay.rti={name:f.name,list:x.list};lines.push(['ok',f.name+': base de RTIs de distribución · '+x.list.length+' rutas.'])}
         else if(x.kind==='bdr'){pay.bdr={name:f.name,list:x.list};lines.push(['ok',f.name+': base de BDR · '+x.list.length+' rutas de venta.'])}
-        else if(x.kind==='maestro'){pay.maestro={name:f.name,map:x.map};pay.clientes={name:f.name,list:x.clientes};if(x.nc)pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.coords)};lines.push(['ok',f.name+': base de clientes · '+fmtN(x.n)+' clientes con ruta de venta'+(x.nc?', '+fmtN(x.nc)+' con coordenadas.':' (sin coordenadas).')])}
+        else if(x.kind==='maestro'){pay.maestro={name:pay.maestro?pay.maestro.name+' + '+f.name:f.name,map:Object.assign((pay.maestro||{}).map||{},x.map)};pay.clientes=unirBases(pay.clientes,{name:f.name,list:x.clientes,campos:x.campos});if(x.nc)pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.coords)};lines.push(['ok',f.name+': base de clientes · '+fmtN(x.n)+' clientes con ruta de venta'+(x.nc?', '+fmtN(x.nc)+' con coordenadas.':' (sin coordenadas).')])}
         else if(x.kind==='seg'){(pay.seguimientos||(pay.seguimientos=[])).push({id:x.id,nombre:x.nombre,periodo:x.periodo,cols:x.cols,items:x.items,name:f.name});const cm=Object.fromEntries(x.items.filter(it=>enZona(it.p)).map(it=>[it.c,it.p]));if(Object.keys(cm).length)pay.coords={name:(pay.coords||{}).name||f.name,map:Object.assign((pay.coords||{}).map||{},cm)};lines.push(['ok',f.name+': lista de seguimiento «'+x.nombre+'» ('+fPer(x.periodo)+') · '+fmtN(x.items.length)+' clientes, '+fmtN(x.np)+' con ubicación en la zona'+(x.nd?' · '+fmtN(x.nd)+' con ubicación fuera de la zona: se marcan como dudosas':'')+'.'])}
         else if(x.kind==='tier'){pay.tiers={name:f.name,map:Object.assign((pay.tiers||{}).map||{},x.map)};lines.push(['ok',f.name+': Tier de '+fmtN(x.n)+' clientes · '+Object.keys(x.cnt).sort(ordTier).map(t=>t+': '+fmtN(x.cnt[t])).join(', ')+'.'])}
         else if(x.kind==='coords'){pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.map)};lines.push(['ok',f.name+': coordenadas de '+fmtN(x.n)+' clientes.'])}

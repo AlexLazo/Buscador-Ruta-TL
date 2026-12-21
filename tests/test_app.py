@@ -117,6 +117,11 @@ def probar(url):
     c2.post("/api/cargar", headers=H, json={"tiers": {"name": "TierFull.xlsx", "map": completo}})
     assert c.get("/api/mapa").get_json()["tiers"] == completo and c.get("/api/cliente/14409725").get_json()["tier"] is None
     c2.post("/api/cargar", headers=H, json={"tiers": {"name": "Tier.xlsx", "map": {"14409725": "Tier 1"}}})
+    # Un archivo que no trae subcanal, dirección ni cajas (el de coordenadas) conserva esos datos de la base guardada
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "Coord.xlsx", "campos": [True, True, True, True, True, False, False, False],
+                                                          "list": [["14409725", "BETANIA", "SP0170", "J", 0.5, None, None, None]]}})
+    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "BETANIA", "SP0170", "J", 0.5, "TIENDA", "Calle", 12.5]]
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]}})
 
     # Listas de seguimiento del mes y visitas (el equipo también marca)
     lista = {"id": "cero-compra", "nombre": "Cero compra", "periodo": "2026-12", "name": "CERO.xlsx", "cols": ["Equipo"],
