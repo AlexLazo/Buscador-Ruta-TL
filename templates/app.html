@@ -250,7 +250,12 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .mk.ok{background:#1f7a4d;opacity:.8}.mk.ok::after{content:"✓";margin-left:3px}
 .mk.dud{border-style:dashed;opacity:.7}
 .slab{font:700 11px var(--fm);color:var(--ink);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
-.yo{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.yo{position:relative;width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);animation:pulso 2s ease-out infinite}
+.yo i{display:none;position:absolute;left:50%;top:50%;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #1a73e8;transform:translate(-50%,-50%) rotate(var(--r,0deg)) translateY(-17px)}
+.yo.rumbo i{display:block}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(26,115,232,.45)}100%{box-shadow:0 0 0 14px rgba(26,115,232,0)}}
+@media (prefers-reduced-motion:reduce){.yo{animation:none}}
+.btn.sig{background:#1a73e8;border-color:#1a73e8;color:#fff}
 .prog{display:flex;align-items:center;gap:8px;font-size:13px}.prog .barra{flex:1;min-width:60px;height:6px;background:#3a3732}.prog .barra i{background:#5cc28c}
 .ppl.pend li{grid-template-columns:minmax(0,1fr) auto}.ppl.pend .acc{flex-wrap:wrap;justify-content:end;grid-column:auto}
 .ppl.pend li.hecho .nm{opacity:.55}.pend .vis[aria-pressed=true]{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
@@ -290,7 +295,7 @@ body[data-view=mapa] #cif{display:none}
   <div class="mwrap" id="mwrap" hidden>
     <div id="mapa" role="region" aria-label="Mapa de clientes"></div>
     <div class="mbus"><input id="mBus" type="search" placeholder="Buscar en el mapa: código o negocio" aria-label="Buscar en el mapa" autocomplete="off"><div class="msug" id="mSug" hidden></div></div>
-    <div class="mbot"><button class="btn" id="mFull" type="button">Pantalla completa</button><button class="btn pri" id="cerca" type="button">Cerca de mí</button></div>
+    <div class="mbot"><button class="btn" id="mFull" type="button">Pantalla completa</button><button class="btn sm" id="gpsOff" type="button" hidden>Apagar ubicación</button><button class="btn pri" id="cerca" type="button">Cerca de mí</button></div>
   </div>
   <div id="mapaInfo" style="display:grid;gap:14px"></div>
 </section>
@@ -854,7 +859,7 @@ function dibujarMarcas(reencuadrar=true){
   if(MF.sect){const g={};for(const e of vis)if(!e.dud)(g[e.sp]||(g[e.sp]=[])).push(e.p);
     for(const sp in g){const h=casco(g[sp]),col=colorSp(sp);if(h)L.polygon(h,{color:col,weight:1.5,dashArray:'4 4',fillColor:col,fillOpacity:.07,interactive:false}).addTo(capaS);
       const ce=g[sp].reduce((a,p)=>[a[0]+p[0]/g[sp].length,a[1]+p[1]/g[sp].length],[0,0]);L.marker(ce,{icon:L.divIcon({className:'',html:'<div class="slab">'+esc(sp)+(corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)}}
-  const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar){encuadrar();setTimeout(encuadrar,120)}
+  const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar&&!GPS.follow){encuadrar();setTimeout(encuadrar,120)}
 }
 function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it.n||(b&&b[1])||'';
   return'<li class="'+(vv?'hecho':'')+(l.id==='mora'&&enAlerta(it)?' al':'')+'"><span class="nm">'+esc(n)+'<span class="tl">'+esc(it.c)+(it.d||(b&&b[3])?' · '+esc(DIAN[it.d||b[3]]||it.d):'')+(it.x[0]?' · '+esc(it.x.filter(Boolean).slice(0,2).join(' · ')):'')+(pt.dud?' · ubicación dudosa':!pt.p?' · sin ubicación':'')+'<br>'+esc((b&&b[6])||'')+'</span></span><span class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+botonVisita(l,it.c,false)+'</span></li>'}
@@ -863,7 +868,7 @@ function infoMapa(){
   let h='<p class="nota">'+fmtN(E.length)+(E.length===1?' cliente':' clientes')+(MF.dia?' de visita del '+DIAN[MF.dia].toLowerCase():'')+' · '+fmtN(en)+' en el mapa'+(dud?' · '+fmtN(dud)+' con ubicación dudosa'+(MF.dud?'':' (no se muestran)'):'')+(sin?' · '+fmtN(sin)+' sin ubicación':'')+'</p>';
   if(dud){const ds=E.filter(e=>e.dud),porC={};for(const e of ds){const c=cerca(e.p);porC[c]=(porC[c]||0)+1}
     h+='<div class="card" style="border-color:var(--bad)"><h3 style="margin-bottom:6px;color:var(--bad)">'+fmtN(dud)+' cliente'+(dud>1?'s':'')+' con ubicación dudosa</h3><p class="mut">Sus coordenadas caen fuera de la zona del CD: '+Object.entries(porC).sort((a,b)=>b[1]-a[1]).map(([c,n])=>n+' cerca de '+esc(c)).join(', ')+'. Sus direcciones son de tu territorio, así que la ubicación se registró desde otro lugar. «Cómo llegar» los busca por nombre y dirección.</p><div class="acciones" style="margin-top:10px"><button class="btn sm'+(MF.dud?'':' pri')+'" type="button" data-act="verdud">'+(MF.dud?'Ocultarlos del mapa':'Mostrarlos en el mapa')+'</button><button class="btn sm" type="button" data-act="copydud">Copiar lista para corregir</button></div></div>'}
-  if(cercaLista)h+=cercaLista;
+  if(GPS.pos)h+=htmlCerca();else if(cercaLista)h+=cercaLista;
   const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.tiers.length||MF.tiers.includes(tierDe(it.c)))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
   for(const l of M.listas){if(l.id!==MF.vista)continue;const mo=l.id==='mora',its=l.items.filter(it=>dentro(it)&&(!mo||!MF.alerta||enAlerta(it)));if(!its.length){if(mo)h+='<p class="nota">Ningún cliente en mora con estos filtros.</p>';continue}
     const g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);const hechos=its.filter(it=>visto(l,it.c)).length,k='mapa|'+l.id,ab=abiertas[k]||new Set();
@@ -913,7 +918,8 @@ async function renderMapa(forzar){
     try{await cargarLeaflet()}catch(e){info.innerHTML='<p class="nota">No se pudo abrir el mapa. Revisa la conexión.</p>';return}
     if(!mapaL){mapaL=L.map('mapa',{preferCanvas:false}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
       const z=()=>mapaL.getContainer().classList.toggle('lejos',mapaL.getZoom()<12);mapaL.on('zoomend',z);z();
-      mapaL.on('popupopen',()=>$('#mwrap').classList.add('pop-abierto'));mapaL.on('popupclose',()=>$('#mwrap').classList.remove('pop-abierto'))}
+      mapaL.on('dragstart',()=>{if(GPS.follow){GPS.follow=false;gpsBoton()}});
+      mapaL.on('popupopen',()=>{$('#mwrap').classList.add('pop-abierto');if(GPS.follow){GPS.follow=false;gpsBoton()}});mapaL.on('popupclose',()=>$('#mwrap').classList.remove('pop-abierto'))}
     mapaL.getContainer().classList.toggle('pocos',MF.sps.length>0&&MF.sps.length<=4);
     const f=JSON.stringify([MF,S.cur,M.listas.map(l=>[l.id,Object.keys(l.visitas).length]),Object.keys(M.coords).length]);
     if(f!==firma||forzar){const nuevo=JSON.stringify([MF,S.cur])!==JSON.stringify(JSON.parse(firma||'[null,null]').slice(0,2));firma=f;dibujarMarcas(nuevo)}
@@ -922,19 +928,34 @@ async function renderMapa(forzar){
   infoMapa();
 }
 function km(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dg=r(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
-function cercaDeMi(btn){
-  if(!navigator.geolocation){cercaLista='<p class="nota">Este navegador no da la ubicación.</p>';infoMapa();return}
-  const o=btn.textContent;btn.textContent='Buscando…';
-  navigator.geolocation.getCurrentPosition(pos=>{
-    btn.textContent=o;const yo=[pos.coords.latitude,pos.coords.longitude];
-    if(yoM)yoM.remove();yoM=L.marker(yo,{icon:L.divIcon({className:'',html:'<div class="yo"></div>',iconSize:[18,18],iconAnchor:[9,9]}),keyboard:false}).addTo(mapaL);
-    const near=E.filter(e=>e.p&&!e.dud).map(e=>[e,km(yo,e.p)]).sort((a,b)=>a[1]-b[1]).slice(0,10);
-    if(near.length)mapaL.fitBounds([yo,...near.map(x=>x[0].p)],{padding:[50,50],maxZoom:16});
-    cercaLista='<div><h3 style="margin-bottom:8px">Más cerca de ti</h3>'+(near.length?'<ul class="ppl pend">'+near.map(([e,d])=>'<li><span class="nm">'+esc(e.n)+'<span class="tl">'+(d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km')+' · '+esc(e.sp)+' · '+esc(corto(e.sp))+(e.listas.length?' · '+esc(e.listas.map(l=>l.nombre).join(', ')):'')+'</span></span><span class="acc">'+botonesLlegar(e.p,'')+'<button class="btn sm" type="button" data-act="mver" data-c="'+esc(e.c)+'">Ver</button></span></li>').join('')+'</ul>':'<p class="nota">Ningún cliente con ubicación coincide con los filtros.</p>')+'</div>';
-    infoMapa();
-  },err=>{btn.textContent=o;cercaLista='<p class="nota">'+(err.code===1?'No diste permiso de ubicación. Actívalo para esta página en tu navegador.':'No se pudo obtener tu ubicación.')+'</p>';infoMapa()},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
-}
-function verEnMapa(c){const m=marcas[c];if(!m){$('#mSug').hidden=true;return}const p=m.getLatLng();if($('#mwrap').classList.contains('full')===false)$('#mwrap').scrollIntoView({behavior:'smooth',block:'start'});mapaL.setView(p,Math.max(mapaL.getZoom(),16));setTimeout(()=>{if(mapaL.getContainer().offsetWidth)m.openPopup()},250);$('#mSug').hidden=true}
+/* Mi ubicación: el punto azul se mueve contigo; el mapa te sigue hasta que lo arrastras */
+const GPS={on:false,follow:false,id:null,pos:null,primera:true,cercaEn:null,mk:null,circ:null};
+const enMapa=()=>!$('#v-mapa').hidden;
+function gpsBoton(){const b=$('#cerca');b.classList.toggle('sig',GPS.on&&GPS.follow);b.classList.toggle('pri',!(GPS.on&&GPS.follow));
+  b.textContent=!GPS.on?'Cerca de mí':!GPS.pos?'Buscando tu ubicación…':GPS.follow?'Siguiéndote':'Centrar en mí';$('#gpsOff').hidden=!GPS.on}
+function gpsIniciar(){if(GPS.id!=null||!navigator.geolocation)return;GPS.id=navigator.geolocation.watchPosition(gpsFix,gpsErr,{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
+function gpsPausar(){if(GPS.id!=null){navigator.geolocation.clearWatch(GPS.id);GPS.id=null}}
+function gpsApagar(msg){gpsPausar();Object.assign(GPS,{on:false,follow:false,pos:null,cercaEn:null});if(GPS.mk){GPS.mk.remove();GPS.mk=null}if(GPS.circ){GPS.circ.remove();GPS.circ=null}
+  cercaLista=msg?'<p class="nota" id="cercaBox">'+msg+'</p>':null;gpsBoton();if(mapaL)infoMapa()}
+function gpsClick(){if(!navigator.geolocation){cercaLista='<p class="nota">Este navegador no da la ubicación.</p>';infoMapa();return}
+  if(!GPS.on){Object.assign(GPS,{on:true,follow:true,primera:true});cercaLista=null;gpsIniciar();gpsBoton();return}
+  GPS.follow=true;mapaL.closePopup();if(GPS.pos)mapaL.setView(GPS.pos,Math.max(mapaL.getZoom(),15));gpsBoton()}
+function gpsFix(pos){
+  if(!GPS.on||!mapaL)return;const yo=[pos.coords.latitude,pos.coords.longitude],acc=Math.min(pos.coords.accuracy||0,2000),hd=pos.coords.heading,vel=pos.coords.speed;GPS.pos=yo;
+  if(!GPS.mk){GPS.circ=L.circle(yo,{radius:acc,interactive:false,stroke:false,fillColor:'#1a73e8',fillOpacity:.12}).addTo(mapaL);
+    GPS.mk=L.marker(yo,{icon:L.divIcon({className:'',html:'<div class="yo"><i></i></div>',iconSize:[18,18],iconAnchor:[9,9]}),keyboard:false,interactive:false,zIndexOffset:5000}).addTo(mapaL)}
+  else{GPS.mk.setLatLng(yo);GPS.circ.setLatLng(yo).setRadius(acc)}
+  const d=GPS.mk.getElement()&&GPS.mk.getElement().querySelector('.yo');
+  if(d){const r=typeof hd==='number'&&!isNaN(hd)&&(vel==null||vel>0.7);d.classList.toggle('rumbo',r);if(r)d.style.setProperty('--r',hd+'deg')}
+  if(GPS.primera){GPS.primera=false;mapaL.setView(yo,Math.max(mapaL.getZoom(),15))}
+  else if(GPS.follow)mapaL.panTo(yo,{animate:true,duration:.6,noMoveStart:true});
+  if(!GPS.cercaEn||km(GPS.cercaEn,yo)>0.15){GPS.cercaEn=yo;const bx=$('#cercaBox');if(bx)bx.outerHTML=htmlCerca();else infoMapa()}
+  gpsBoton()}
+function gpsErr(err){if(err.code===1)gpsApagar('No diste permiso de ubicación. Actívalo para esta página en tu navegador y vuelve a tocar «Cerca de mí».');else gpsBoton()}
+function htmlCerca(){const yo=GPS.pos,near=E.filter(e=>e.p&&!e.dud).map(e=>[e,km(yo,e.p)]).sort((a,b)=>a[1]-b[1]).slice(0,10);
+  return'<div id="cercaBox"><h3 style="margin-bottom:8px">Más cerca de ti</h3>'+(near.length?'<ul class="ppl pend">'+near.map(([e,d])=>'<li><span class="nm">'+esc(e.n)+'<span class="tl">'+(d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km')+' · '+esc(e.sp)+' · '+esc(corto(e.sp))+(e.listas.length?' · '+esc(e.listas.map(l=>l.nombre).join(', ')):'')+'</span></span><span class="acc">'+botonesLlegar(e.p,'')+'<button class="btn sm" type="button" data-act="mver" data-c="'+esc(e.c)+'">Ver</button></span></li>').join('')+'</ul>':'<p class="nota">Ningún cliente con ubicación coincide con los filtros.</p>')+'</div>'}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)gpsPausar();else if(GPS.on&&enMapa())gpsIniciar()});
+function verEnMapa(c){const m=marcas[c];if(!m){$('#mSug').hidden=true;return}if(GPS.follow){GPS.follow=false;gpsBoton()}const p=m.getLatLng();if($('#mwrap').classList.contains('full')===false)$('#mwrap').scrollIntoView({behavior:'smooth',block:'start'});mapaL.setView(p,Math.max(mapaL.getZoom(),16));setTimeout(()=>{if(mapaL.getContainer().offsetWidth)m.openPopup()},250);$('#mSug').hidden=true}
 async function marcarVisita(b){
   const l=M.listas.find(x=>x.id===b.dataset.l),c=b.dataset.c;if(!l)return;const hecho=!visto(l,c);b.disabled=true;
   try{const r=await api('/api/visitas',{lista:l.id,codigo:c,hecho});if(hecho)l.visitas[c]={cuando:r.cuando,rol:ROL,quien:r.quien||''};else delete l.visitas[c];
@@ -989,7 +1010,7 @@ document.addEventListener('change',e=>{if(e.target.id!=='mUmbral')return;const n
 [['#mAlerta','alerta'],['#mHoy','hoy'],['#mPend','pend'],['#mSect','sect'],['#mDud','dud']].forEach(([q,k])=>$(q).addEventListener('change',e=>{MF[k]=e.target.checked;guardarMF();renderMapa()}));
 $('#mFull').addEventListener('click',e=>{const w=$('#mwrap'),on=w.classList.toggle('full');e.currentTarget.textContent=on?'Salir de pantalla completa':'Pantalla completa';document.body.style.overflow=on?'hidden':'';setTimeout(()=>mapaL&&mapaL.invalidateSize(),60)});
 $('#mBus').addEventListener('input',e=>{const q=norm(e.target.value),box=$('#mSug');if(q.length<2){box.hidden=true;return}const hits=E.filter(x=>marcas[x.c]&&(x.c.startsWith(q.replace(/\s/g,''))||norm(x.n).includes(q))).slice(0,8);box.innerHTML=hits.length?hits.map(x=>'<button type="button" data-act="mver" data-c="'+esc(x.c)+'">'+esc(x.n)+' <small>'+esc(x.c+' · '+x.sp)+'</small></button>').join(''):'<button type="button" disabled>Sin resultados en el mapa</button>';box.hidden=false});
-$('#cerca').addEventListener('click',e=>cercaDeMi(e.currentTarget));$('#ord').addEventListener('change',renderRutas);$('#fe').addEventListener('input',renderEquipo);
+$('#cerca').addEventListener('click',gpsClick);$('#gpsOff').addEventListener('click',()=>gpsApagar());$('#ord').addEventListener('change',renderRutas);$('#fe').addEventListener('input',renderEquipo);
 if($('#file')){
 $('#file').addEventListener('change',e=>{if(e.target.files.length)handleFiles([...e.target.files]);e.target.value=''});
 const dz=$('#drop');['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));dz.addEventListener('drop',e=>{if(e.dataTransfer.files.length)handleFiles([...e.dataTransfer.files])});
@@ -1027,7 +1048,7 @@ document.addEventListener('click',async e=>{
     armado=null;try{await api('/api/planes/'+encodeURIComponent(b.dataset.d)+'/quitar',{});await cargarDatos(S.cur===b.dataset.d?null:S.cur)}catch(x){$('#msg').innerHTML='<p class="err">'+esc(x.message)+'</p>'}
   }
 });
-window.addEventListener('hashchange',()=>{$('#ov').hidden=true;go()});
+window.addEventListener('hashchange',()=>{$('#ov').hidden=true;go();if(!enMapa())gpsPausar();else if(GPS.on)gpsIniciar()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#ov').hidden=true;if($('#mwrap').classList.contains('full'))$('#mFull').click()}});
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('#mapaInfo details.sabana'))return;const k=d.dataset.k,st=abiertas[k]||(abiertas[k]=new Set());d.open?st.add(d.dataset.r):st.delete(d.dataset.r)},true);
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('#bdrBox details.sabana')||!arg)return;const k=S.cur+'|'+arg;const st=abiertas[k]||(abiertas[k]=new Set());d.open?st.add(d.dataset.r):st.delete(d.dataset.r);const all=document.querySelectorAll('#bdrBox details.sabana'),bt=document.querySelector('[data-act="todas"]');if(bt)bt.textContent=[...all].every(x=>x.open)?'Cerrar todas':'Abrir todas'},true);
