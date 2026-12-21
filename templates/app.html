@@ -213,6 +213,7 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .capas,.bdrf,.dias{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .capas button,.bdrf button,.dias button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
 .capas button[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#1c1b19}.capas button[aria-pressed=true] small{color:#1c1b19;opacity:.75}
+.tier{display:inline-block;padding:1px 7px;border-radius:6px;background:var(--gsoft);color:var(--gold);font:700 12px var(--fm);vertical-align:1px}
 .flab{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 0 -4px}
 .capas button[disabled]{opacity:.5;cursor:default}
 .capas .sig{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:7px;color:#fff;font:700 11px var(--fm)}
@@ -264,6 +265,8 @@ body[data-view=mapa] #cif{display:none}
     <div class="bdrf" id="mTl" role="group" aria-label="Team Leader"></div>
     <div class="flab">BDR <span style="text-transform:none;letter-spacing:0;font-weight:500">· puedes elegir varios</span></div>
     <div class="bdrf" id="mBdr" role="group" aria-label="BDR"></div>
+    <div class="flab" id="mTierLab" hidden>Tier <span style="text-transform:none;letter-spacing:0;font-weight:500">· puedes elegir varios</span></div>
+    <div class="bdrf" id="mTier" role="group" aria-label="Tier" hidden></div>
     <div class="flab">Día de visita</div>
     <div class="dias" id="mDia" role="group" aria-label="Día de visita"></div>
     <details class="mfmas"><summary>Más filtros</summary><div>
@@ -457,8 +460,16 @@ function parseSeguimiento(rows,hi,fname){
   const items=orden.map(c=>{const it=by[c];return{c,n:it.n,sp:it.sp,d:it.d,p:it.p,x:it.xs.map(z=>[...z].join(' / '))}});
   return items.length?{kind:'seg',id,nombre,periodo,cols:det.map(k=>txt(raw[k])),items,np:items.filter(it=>enZona(it.p)).length,nd:items.filter(it=>it.p&&!enZona(it.p)).length}:null;
 }
+/* Tier del cliente: «Tier1», «TIER 1», «T1» o «1» quedan como «Tier 1» */
+const colTier=h=>h.findIndex(x=>/(^|[ _])TIER([ _]|$)|^TIER/.test(x));
+const tierTxt=v=>{const t=txt(v).replace(/\s+/g,' ').trim();if(!t)return'';const m=t.match(/^(?:TIER|T)?\s*[-_.]?\s*(\d{1,2})(?:\.0+)?$/i);return m?'Tier '+(+m[1]):t.slice(0,30)};
+function parseTiers(rows,hi){const h=rows[hi].map(norm),cc=colCodigo(h,rows.slice(hi+1,hi+400)),tc=colTier(h);if(cc<0||tc<0)return null;const map={},cnt={};let n=0;
+  for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc)),t=c&&tierTxt(g(row,tc));if(c&&/^\d{4,15}$/.test(c)&&t){map[c]=t;cnt[t]=(cnt[t]||0)+1;n++}}
+  return n?{kind:'tier',map,n,cnt}:null}
 function parseCoords(rows,hi){const h=rows[hi].map(norm),cc=colCodigo(h,rows.slice(hi+1,hi+400)),geo=leerCoords(h,rows,hi);if(cc<0||!geo)return null;const map={};let n=0;for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc)),p=c&&geo(row);if(p){map[c]=p;n++}}return n?{kind:'coords',map,n}:null}
-function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER|^COD(IGO)?$/.test(x)));if(i>=0){const h=rows[i].map(norm),nd=rows.slice(i+1).filter(r=>r&&r.some(v=>v!=null&&v!=='')).length,geo=leerCoords(h,rows,i);const m=nd>1000?(parseMaestro(rows,i)||parseCoords(rows,i)):geo?(parseSeguimiento(rows,i,fname)||parseCoords(rows,i)):parseMaestro(rows,i);if(m){out.push(m);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
+function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER|^COD(IGO)?$/.test(x)));if(i>=0){const h=rows[i].map(norm),nd=rows.slice(i+1).filter(r=>r&&r.some(v=>v!=null&&v!=='')).length,geo=leerCoords(h,rows,i);const tc=colTier(h),tr=tc>=0?parseTiers(rows,i):null;
+    if(tr&&hcol(h,/^DIA/)<0){/* archivo de Tier (y quizá coordenadas): no toca la base */out.push(tr);const pc=geo&&parseCoords(rows,i);if(pc)out.push(pc);continue}
+    const m=nd>1000?(parseMaestro(rows,i)||parseCoords(rows,i)):geo?(parseSeguimiento(rows,i,fname)||parseCoords(rows,i)):parseMaestro(rows,i);if(m||tr){if(m)out.push(m);if(tr)out.push(tr);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
 
 async function handleFiles(files){
   const box=$('#msg'),lines=[],pay={plans:[]};let ultima=null;
@@ -476,13 +487,14 @@ async function handleFiles(files){
         else if(x.kind==='bdr'){pay.bdr={name:f.name,list:x.list};lines.push(['ok',f.name+': base de BDR · '+x.list.length+' rutas de venta.'])}
         else if(x.kind==='maestro'){pay.maestro={name:f.name,map:x.map};pay.clientes={name:f.name,list:x.clientes};if(x.nc)pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.coords)};lines.push(['ok',f.name+': base de clientes · '+fmtN(x.n)+' clientes con ruta de venta'+(x.nc?', '+fmtN(x.nc)+' con coordenadas.':' (sin coordenadas).')])}
         else if(x.kind==='seg'){(pay.seguimientos||(pay.seguimientos=[])).push({id:x.id,nombre:x.nombre,periodo:x.periodo,cols:x.cols,items:x.items,name:f.name});const cm=Object.fromEntries(x.items.filter(it=>enZona(it.p)).map(it=>[it.c,it.p]));if(Object.keys(cm).length)pay.coords={name:(pay.coords||{}).name||f.name,map:Object.assign((pay.coords||{}).map||{},cm)};lines.push(['ok',f.name+': lista de seguimiento «'+x.nombre+'» ('+fPer(x.periodo)+') · '+fmtN(x.items.length)+' clientes, '+fmtN(x.np)+' con ubicación en la zona'+(x.nd?' · '+fmtN(x.nd)+' con ubicación fuera de la zona: se marcan como dudosas':'')+'.'])}
+        else if(x.kind==='tier'){pay.tiers={name:f.name,map:Object.assign((pay.tiers||{}).map||{},x.map)};lines.push(['ok',f.name+': Tier de '+fmtN(x.n)+' clientes · '+Object.keys(x.cnt).sort(ordTier).map(t=>t+': '+fmtN(x.cnt[t])).join(', ')+'.'])}
         else if(x.kind==='coords'){pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.map)};lines.push(['ok',f.name+': coordenadas de '+fmtN(x.n)+' clientes.'])}
       }
     }catch(e){lines.push(['err',f.name+': no se pudo leer ('+e.message+').'])}
   }
   const nb=S.files&&S.files.maestro&&S.files.maestro.n;
   if(pay.maestro&&nb&&Object.keys(pay.maestro.map).length<nb*0.5){lines.push(['err',pay.maestro.name+': trae '+fmtN(Object.keys(pay.maestro.map).length)+' clientes y la base actual tiene '+fmtN(nb)+'; no reemplacé la base. Si es una lista de seguimiento, debe traer latitud y longitud.']);delete pay.maestro;delete pay.clientes}
-  if(pay.plans.length||pay.rti||pay.bdr||pay.maestro||pay.coords||pay.seguimientos){
+  if(pay.plans.length||pay.rti||pay.bdr||pay.maestro||pay.coords||pay.tiers||pay.seguimientos){
     try{await api('/api/cargar',pay);lines.push(['ok','Guardado en la base de datos. El equipo ya lo ve.'])}
     catch(e){lines.push(['err','No se pudo guardar en el servidor: '+e.message+'. Inténtalo de nuevo.'])}
   }
@@ -540,7 +552,7 @@ async function llenarOtros(){
     const rv=hist[code].ruta_venta,bx=document.querySelector('.bdrx'),vi=hist[code].visita,ub=hist[code].ubic;
     const sg=(hist[code].seguimientos||[]).map(x=>esc(x.nombre)+' ('+esc(fPer(x.periodo))+') · '+(x.visitado?'visitado ✓':'pendiente de visita')).join(' · ');
     const cli=hist[code].cliente;
-    document.querySelectorAll('.llegar').forEach(el=>{const q=el.dataset.q||(cli?consulta(cli.n,cli.dir):'');if(!q&&!ub&&!sg&&!vi)return;el.innerHTML=(!el.dataset.q&&cli?'<p style="margin-top:4px"><b>'+esc(cli.n)+'</b><br><span class="mut">'+esc(cli.dir||'')+'</span></p>':'')+(sg?'<p class="nota" style="margin-top:6px;color:var(--gold);font-weight:600">Seguimiento: '+sg+'</p>':'')+(vi&&vi[0]?'<p class="nota" style="margin-top:6px">Visita del BDR: '+esc(DIAN[vi[0]]||vi[0])+(vi[1]===0.5?' · quincenal':vi[1]===1?' · semanal':'')+(vi[2]?' · '+esc(vi[2]):'')+'</p>':'')+(q||ub?'<div class="acciones" style="margin-top:8px">'+botonesLlegar(ub||null,q)+'</div>':'')});
+    document.querySelectorAll('.llegar').forEach(el=>{const q=el.dataset.q||(cli?consulta(cli.n,cli.dir):'');if(!q&&!ub&&!sg&&!vi)return;el.innerHTML=(!el.dataset.q&&cli?'<p style="margin-top:4px"><b>'+esc(cli.n)+'</b><br><span class="mut">'+esc(cli.dir||'')+'</span></p>':'')+(sg?'<p class="nota" style="margin-top:6px;color:var(--gold);font-weight:600">Seguimiento: '+sg+'</p>':'')+(vi&&vi[0]?'<p class="nota" style="margin-top:6px">Visita del BDR: '+esc(DIAN[vi[0]]||vi[0])+(vi[1]===0.5?' · quincenal':vi[1]===1?' · semanal':'')+(vi[2]?' · '+esc(vi[2]):'')+(hist[code].tier?' · <span class="tier">'+esc(hist[code].tier)+'</span>':'')+'</p>':hist[code].tier?'<p class="nota" style="margin-top:6px"><span class="tier">'+esc(hist[code].tier)+'</span></p>':'')+(q||ub?'<div class="acciones" style="margin-top:8px">'+botonesLlegar(ub||null,q)+'</div>':'')});
     if(bx&&rv){const b=D&&D.bdr[rv];bx.innerHTML=b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<p class="nota">Ruta de venta '+esc(rv)+'</p>'}
     const v=hist[code].visitas.filter(x=>x.fecha!==S.cur);
     box.innerHTML=v.length?'<p class="nota" style="margin-bottom:6px">Historial en otras planificaciones:</p><div class="chips">'+v.slice(0,20).map(x=>'<button class="chip" data-act="plan" data-d="'+esc(x.fecha)+'" data-c="'+esc(code)+'">'+esc(fCorta(x.fecha))+' · <b>'+esc(x.ruta)+'</b><span class="mut">parada '+x.k+' · '+hm(x.a)+'</span></button>').join('')+'</div>':'';
@@ -712,7 +724,7 @@ const SIGLA={'cero-compra':'0','foco-ice':'ICE'},LCOL={'cero-compra':'#b42318','
 const sigla=l=>SIGLA[l.id]||l.nombre.slice(0,3).toUpperCase(),lcol=(l,i)=>LCOL[l.id]||['#0b7285','#a61e4d','#5f3dc4','#2b8a3e'][i%4];
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'],fPer=p=>{const [y,m]=String(p).split('-');return (MESES[+m-1]||'')+' '+y};
 let ultB=null,M=null,mapaL=null,capa=null,capaS=null,yoM=null,firma='',cercaLista=null,marcas={},E=[],SPS=[];
-const MF=(()=>{const d={vista:'todos',tl:'',sps:[],dia:'',sc:'',hoy:false,pend:false,sect:true,dud:false};try{return Object.assign(d,JSON.parse(localStorage.getItem('segcli.mapa')||'{}'))}catch(e){return d}})();
+const MF=(()=>{const d={vista:'todos',tl:'',sps:[],tiers:[],dia:'',sc:'',hoy:false,pend:false,sect:true,dud:false};try{return Object.assign(d,JSON.parse(localStorage.getItem('segcli.mapa')||'{}'))}catch(e){return d}})();
 const guardarMF=()=>{try{localStorage.setItem('segcli.mapa',JSON.stringify(MF))}catch(e){}};
 const gmaps=(p,q)=>p?'https://www.google.com/maps/dir/?api=1&destination='+p[0]+','+p[1]+'&travelmode=driving':'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
 const waze=(p,q)=>p?'https://waze.com/ul?ll='+p[0]+','+p[1]+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(q)+'&navigate=yes';
@@ -726,6 +738,9 @@ const tlDe=sp=>{const b=bdrDe(sp);return b&&b.tm?b.tm.toUpperCase():''};
 const TLS=()=>[...new Set(SPS.map(tlDe).filter(Boolean))].sort();
 const corto=sp=>nomBdr(sp).split(' ').slice(0,2).join(' ');
 const visto=(l,c)=>!!(l.visitas&&l.visitas[c]);
+const ordTier=(a,b)=>(a==='Sin tier')-(b==='Sin tier')||a.localeCompare(b,'es',{numeric:true});
+const tierDe=c=>(M.tiers&&M.tiers[c])||'Sin tier';
+const TIERS=()=>{const ts=new Set(Object.values(M.tiers||{}));if(!ts.size)return[];if(M.clientes.some(b=>!M.tiers[b[0]]))ts.add('Sin tier');return[...ts].sort(ordTier)};
 const vol=c=>{const v=(M.B[c]||[])[7];return typeof v==='number'&&v>0?v:0};
 const puedeMarcar=l=>l.marca!=='tl'||ROL==='admin';
 const fVis=v=>v.cuando.slice(5,10).split('-').reverse().join('/')+(v.quien?' · '+v.quien:'');
@@ -734,7 +749,7 @@ function botonVisita(l,c,largo){const vv=l.visitas[c];
   return'<button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓'+(largo?' '+esc(fVis(vv)):''):largo?'Marcar visitado':'Visitado')+'</button>'}
 /* Une la base y las listas de seguimiento en una entrada por cliente */
 function prepMapa(){
-  M.B=Object.fromEntries(M.clientes.map(c=>[c[0],c]));
+  M.B=Object.fromEntries(M.clientes.map(c=>[c[0],c]));M.tiers=M.tiers||{};
   M.listas.forEach((l,i)=>{for(const it of l.items){const b=M.B[it.c];if(b){it.sp=it.sp||b[2];it.d=it.d||b[3];it.n=it.n||b[1]}}l.by=Object.fromEntries(l.items.map(it=>[it.c,it]));l.i=i});
   SPS=[...new Set([...M.clientes.map(c=>c[2]),...M.listas.flatMap(l=>l.items.map(it=>it.sp))].filter(Boolean))].sort();
   M.hayBase=Object.keys(M.coords).some(c=>M.B[c]&&enZona(M.coords[c]));
@@ -747,7 +762,7 @@ function punto(c){
 function vistaOk(){if(MF.vista!=='todos'&&!M.listas.some(l=>l.id===MF.vista))MF.vista='todos'}
 function entradas(){
   vistaOk();const out={},sps=new Set(MF.sps),todos=MF.vista==='todos';
-  const pasa=(c,sp,dia)=>{const b=M.B[c];if(MF.tl&&tlDe(sp)!==MF.tl)return false;if(sps.size&&!sps.has(sp))return false;if(MF.dia&&(dia||(b&&b[3]))!==MF.dia)return false;if(MF.sc&&!(b&&b[5]===MF.sc))return false;if(MF.hoy&&!(D&&D.byCode[c]))return false;return true};
+  const pasa=(c,sp,dia)=>{const b=M.B[c];if(MF.tl&&tlDe(sp)!==MF.tl)return false;if(sps.size&&!sps.has(sp))return false;if(MF.tiers.length&&!MF.tiers.includes(tierDe(c)))return false;if(MF.dia&&(dia||(b&&b[3]))!==MF.dia)return false;if(MF.sc&&!(b&&b[5]===MF.sc))return false;if(MF.hoy&&!(D&&D.byCode[c]))return false;return true};
   if(todos){/* toda la base por igual; quien está en una lista lo ve en su ficha */
     for(const b of M.clientes)if(pasa(b[0],b[2],b[3]))out[b[0]]={c:b[0],n:b[1]||'',sp:b[2],dia:b[3],listas:[]};
     for(const l of M.listas)for(const it of l.items)if(!out[it.c]&&!M.B[it.c]&&pasa(it.c,it.sp,it.d))out[it.c]={c:it.c,n:it.n||'',sp:it.sp,dia:it.d,listas:[]};
@@ -758,7 +773,7 @@ function entradas(){
 function popCliente(c){
   const b=M.B[c],v=D&&D.byCode[c],pt=punto(c),ls=M.listas.filter(l=>l.by[c]),it0=ls.length?ls[0].by[c]:null;
   const n=(it0&&it0.n)||(b&&b[1])||'',sp=(b&&b[2])||(it0&&it0.sp)||'',dia=(b&&b[3])||(it0&&it0.d)||'';
-  let h='<div class="pop"><span class="mono">'+esc(c)+' · '+esc(sp)+'</span><br><b>'+esc(n)+'</b><br><span class="mut">'+esc(nomBdr(sp)+(dia?' · visita '+(DIAN[dia]||dia):'')+(b&&b[4]===0.5?' (quincenal)':b&&b[4]===1?' (semanal)':''))+'</span>'
+  let h='<div class="pop"><span class="mono">'+esc(c)+' · '+esc(sp)+'</span><br><b>'+esc(n)+'</b><br><span class="mut">'+esc(nomBdr(sp)+(dia?' · visita '+(DIAN[dia]||dia):'')+(b&&b[4]===0.5?' (quincenal)':b&&b[4]===1?' (semanal)':''))+'</span>'+(M.tiers&&M.tiers[c]?' <span class="tier">'+esc(M.tiers[c])+'</span>':'')
     +(b&&b[5]?'<br>'+esc(b[5]):'')+(b&&b[6]?'<br><span class="mut">'+esc(b[6])+'</span>':'')+(b&&typeof b[7]==='number'?'<br>'+fmtN(b[7])+' cajas en 3 meses':'');
   if(v)h+=v.map(s=>'<div class="hoy">Entrega '+esc(fCorta(S.cur))+': '+esc(s.r)+' · parada '+s.k+' · '+hm(s.a)+'–'+hm(s.s)+'</div>').join('');
   for(const l of ls){const it=l.by[c],vv=l.visitas[c];
@@ -798,7 +813,7 @@ function infoMapa(){
   if(dud){const ds=E.filter(e=>e.dud),porC={};for(const e of ds){const c=cerca(e.p);porC[c]=(porC[c]||0)+1}
     h+='<div class="card" style="border-color:var(--bad)"><h3 style="margin-bottom:6px;color:var(--bad)">'+fmtN(dud)+' cliente'+(dud>1?'s':'')+' con ubicación dudosa</h3><p class="mut">Sus coordenadas caen fuera de la zona del CD: '+Object.entries(porC).sort((a,b)=>b[1]-a[1]).map(([c,n])=>n+' cerca de '+esc(c)).join(', ')+'. Sus direcciones son de tu territorio, así que la ubicación se registró desde otro lugar. «Cómo llegar» los busca por nombre y dirección.</p><div class="acciones" style="margin-top:10px"><button class="btn sm'+(MF.dud?'':' pri')+'" type="button" data-act="verdud">'+(MF.dud?'Ocultarlos del mapa':'Mostrarlos en el mapa')+'</button><button class="btn sm" type="button" data-act="copydud">Copiar lista para corregir</button></div></div>'}
   if(cercaLista)h+=cercaLista;
-  const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
+  const sps=new Set(MF.sps),dentro=(it)=>(!MF.tl||tlDe(it.sp)===MF.tl)&&(!sps.size||sps.has(it.sp))&&(!MF.tiers.length||MF.tiers.includes(tierDe(it.c)))&&(!MF.dia||(it.d||(M.B[it.c]||[])[3])===MF.dia)&&(!MF.sc||(M.B[it.c]||[])[5]===MF.sc)&&(!MF.hoy||(D&&D.byCode[it.c]));
   for(const l of M.listas){if(l.id!==MF.vista)continue;const its=l.items.filter(dentro);if(!its.length)continue;
     const g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);const hechos=its.filter(it=>visto(l,it.c)).length,k='mapa|'+l.id,ab=abiertas[k]||new Set();
     h+='<div><div class="abrir"><h3>'+esc(l.nombre)+' <span class="mut" style="font:500 14px var(--fb)">'+esc(fPer(l.periodo))+' · '+hechos+' de '+its.length+' visitados'+(l.marca==='tl'?' · visitas a cargo del TL':'')+'</span></h3></div>'
@@ -818,6 +833,9 @@ function chipsMapa(){
   $('#mTl').innerHTML=tls.length?'<button type="button" data-act="mtl" data-tl="" aria-pressed="'+!MF.tl+'">Todos los TL</button>'+tls.map(t=>'<button type="button" data-act="mtl" data-tl="'+esc(t)+'" aria-pressed="'+(MF.tl===t)+'">TL '+esc(t.split(' ').map(w=>w[0]+w.slice(1).toLowerCase()).join(' '))+' <small>'+SPS.filter(sp=>tlDe(sp)===t).length+' BDR</small></button>').join(''):'';
   const sps=new Set(MF.sps),cnt={};for(const e of entradasSinBdr())cnt[e.sp]=(cnt[e.sp]||0)+1;
   $('#mBdr').innerHTML='<button type="button" data-act="mbdr" data-sp="" aria-pressed="'+!sps.size+'">Todos los BDR'+(MF.tl?' del TL':'')+'</button>'+SPS.filter(sp=>!MF.tl||tlDe(sp)===MF.tl).map(sp=>'<button type="button" data-act="mbdr" data-sp="'+esc(sp)+'" aria-pressed="'+sps.has(sp)+'"><i style="background:'+colorSp(sp)+'"></i>'+esc(sp)+' '+esc(corto(sp))+' <small>'+(cnt[sp]||0)+'</small></button>').join('');
+  const ts=TIERS();MF.tiers=MF.tiers.filter(t=>ts.includes(t));$('#mTier').hidden=$('#mTierLab').hidden=!ts.length;
+  if(ts.length){const g=MF.tiers;MF.tiers=[];const ct={};for(const e of entradas())ct[tierDe(e.c)]=(ct[tierDe(e.c)]||0)+1;MF.tiers=g;
+    $('#mTier').innerHTML='<button type="button" data-act="mtier" data-t="" aria-pressed="'+!MF.tiers.length+'">Todos</button>'+ts.map(t=>'<button type="button" data-act="mtier" data-t="'+esc(t)+'" aria-pressed="'+MF.tiers.includes(t)+'">'+esc(t)+' <small>'+fmtN(ct[t]||0)+'</small></button>').join('')}
   $('#mDia').innerHTML=[['','Todos los días']].concat(DIAS).map(([k,n])=>'<button type="button" data-act="mfdia" data-d="'+k+'" aria-pressed="'+(MF.dia===k)+'" title="'+n+'">'+(k?k:n)+'</button>').join('');
   const scs=[...new Set(M.clientes.map(c=>c[5]).filter(Boolean))].sort();
   $('#mSc').innerHTML='<option value="">Todos los subcanales</option>'+scs.map(x=>'<option'+(MF.sc===x?' selected':'')+'>'+esc(x)+'</option>').join('');
@@ -830,7 +848,7 @@ async function renderMapa(forzar){
   if(!M.clientes.length&&!M.listas.length){$('#mwrap').hidden=true;['#mCapas','#mBdr','#mDia'].forEach(s=>$(s).innerHTML='');sub.textContent='';info.innerHTML=ROL==='admin'?'<div class="card vacio"><h2>Falta la base de clientes</h2><p class="mut">Carga BASE_CH y las listas de seguimiento (Cero compra, Foco ICE…) en «Cargar».</p><a class="btn pri" href="#cargar">Cargar archivos</a></div>':'<div class="card vacio"><h2>Todavía no hay clientes cargados</h2><p class="mut">Cuando el Team Leader cargue la base y las listas de seguimiento, aquí las verás por sector.</p></div>';return}
   chipsMapa();E=entradas();
   const vn=MF.vista==='todos'?'Todos los clientes':(M.listas.find(l=>l.id===MF.vista)||{}).nombre;
-  sub.textContent=vn+' · '+(MF.tl?'TL '+MF.tl.split(' ')[0].replace(/^(.)(.*)$/,(m,x,y)=>x+y.toLowerCase())+' · ':'')+(MF.sps.length?MF.sps.length===1?MF.sps[0]+' · '+corto(MF.sps[0]):MF.sps.length+' BDR':'Todos los BDR')+' · '+(MF.dia?DIAN[MF.dia]:'todos los días');
+  sub.textContent=vn+' · '+(MF.tl?'TL '+MF.tl.split(' ')[0].replace(/^(.)(.*)$/,(m,x,y)=>x+y.toLowerCase())+' · ':'')+(MF.sps.length?MF.sps.length===1?MF.sps[0]+' · '+corto(MF.sps[0]):MF.sps.length+' BDR':'Todos los BDR')+' · '+(MF.tiers.length?MF.tiers.join(' + ')+' · ':'')+(MF.dia?DIAN[MF.dia]:'todos los días');
   const hay=E.some(e=>e.p&&(!e.dud||MF.dud));$('#mwrap').hidden=!hay&&!M.hayBase&&!M.listas.length;
   if(!$('#mwrap').hidden){
     try{await cargarLeaflet()}catch(e){info.innerHTML='<p class="nota">No se pudo abrir el mapa. Revisa la conexión.</p>';return}
@@ -879,7 +897,7 @@ function renderEquipo(){
 function renderCargar(){
   const p=D&&D.p,f=S.files;
   const c=(t,ok,sub)=>'<div class="est"><div class="t"><span>'+esc(t)+'</span><span class="pill '+(ok?'p-ok':'p-pen')+'">'+(ok?'Cargado':'Pendiente')+'</span></div><small>'+esc(sub)+'</small></div>';
-  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Base de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'BASE_CH: código, ruta SP, día de visita… Lo usan BDR y Mapa')+c('Coordenadas de clientes',!!f.coords,f.coords?f.coords.name+' · '+fmtN(f.coords.n)+' con ubicación':'Código de cliente + latitud + longitud. Lo usa el Mapa');
+  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Base de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'BASE_CH: código, ruta SP, día de visita… Lo usan BDR y Mapa')+c('Coordenadas de clientes',!!f.coords,f.coords?f.coords.name+' · '+fmtN(f.coords.n)+' con ubicación':'Código de cliente + latitud + longitud. Lo usa el Mapa')+c('Tier de clientes',!!f.tiers,f.tiers?f.tiers.name+' · '+fmtN(f.tiers.n)+' clientes':'Código de cliente + columna Tier (puede venir en la base o aparte). Lo usa el Mapa');
   $('#planes').innerHTML=S.fechas.length?'<h3 style="margin-bottom:8px">Planificaciones guardadas <span class="mut" style="font:500 14px var(--fb)">'+S.fechas.length+'</span></h3><ul class="ppl planes">'+S.fechas.slice(0,30).map(q=>'<li><span class="nm">'+esc(fLarga(q.fecha))+(q.fecha===S.cur?' · en uso':'')+'<span class="tl">'+esc(q.archivo)+' · '+q.rutas+' rutas · '+fmtN(q.visitas)+' visitas · '+esc(q.cargado)+'</span></span><span class="acc">'+(q.fecha!==S.cur?'<button class="btn sm" data-act="plan" data-d="'+esc(q.fecha)+'">Usar</button>':'')+'<button class="btn sm" data-act="delplan" data-d="'+esc(q.fecha)+'">Quitar</button></span></li>').join('')+'</ul>':'';
   const segs=Object.entries(S.files||{}).filter(([t])=>t.startsWith('seg:'));
   const fb=S.files||{};
@@ -924,6 +942,7 @@ document.addEventListener('click',async e=>{
   if(a==='copyroad')copiar(roadText(b.dataset.r),b);
   if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
   if(a==='imgsab')abrirImagen(b.dataset.sp);
+  if(a==='mtier'){const t=b.dataset.t;MF.tiers=!t?[]:MF.tiers.includes(t)?MF.tiers.filter(x=>x!==t):MF.tiers.concat(t);guardarMF();renderMapa()}
   if(a==='mfdia'){MF.dia=b.dataset.d;guardarMF();renderMapa()}
   if(a==='mbdr'){const sp=b.dataset.sp;MF.sps=!sp?[]:MF.sps.includes(sp)?MF.sps.filter(x=>x!==sp):MF.sps.concat(sp);guardarMF();renderMapa()}
   if(a==='mcapa'){MF.vista=b.dataset.id;guardarMF();renderMapa()}

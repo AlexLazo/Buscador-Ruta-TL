@@ -72,7 +72,7 @@ def probar(url):
     assert d["cur"] == "2026-12-07" and len(d["plan"]["stops"]) == 3
     assert d["rtis"][0]["n"] == "Carlos Alexis Soriano" and d["maestro"] == {"14409725": "SP0170"}  # solo los del plan
     assert d["cartera"] == {"SP0170": 2, "SP0171": 1}
-    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170", "seguimientos": [], "visita": None, "cliente": None, "ubic": None}
+    assert c.get("/api/cliente/99999999").get_json() == {"visitas": [], "ruta_venta": "SP0170", "seguimientos": [], "visita": None, "cliente": None, "ubic": None, "tier": None}
     assert d["log"] == []                                    # la bitácora solo la ve el TL
     assert len(c2.get("/api/datos").get_json()["log"]) == 4
 
@@ -106,6 +106,17 @@ def probar(url):
     # Las coordenadas se suman a las que ya había
     c2.post("/api/cargar", headers=H, json={"coords": {"name": "otra.xlsx", "map": {"13158156": [14.1, -89.0]}}})
     assert c.get("/api/mapa").get_json()["coords"] == {"14409725": [14.0333, -88.9333], "13158156": [14.1, -89.0]}
+    # Tier: una lista corta actualiza; un archivo completo (1000+) reemplaza
+    assert c.get("/api/mapa").get_json()["tiers"] == {}
+    c2.post("/api/cargar", headers=H, json={"tiers": {"name": "Tier.xlsx", "map": {"14409725": "Tier 1", "13158156": "Tier 3", "x1": "Tier 2", "13158917": True}}})
+    assert c.get("/api/mapa").get_json()["tiers"] == {"14409725": "Tier 1", "13158156": "Tier 3"}
+    c2.post("/api/cargar", headers=H, json={"tiers": {"name": "Tier2.xlsx", "map": {"13158156": "Tier 2"}}})
+    assert c.get("/api/mapa").get_json()["tiers"] == {"14409725": "Tier 1", "13158156": "Tier 2"}
+    assert c.get("/api/cliente/14409725").get_json()["tier"] == "Tier 1"
+    completo = {str(20000000 + i): "Tier 3" for i in range(1200)}
+    c2.post("/api/cargar", headers=H, json={"tiers": {"name": "TierFull.xlsx", "map": completo}})
+    assert c.get("/api/mapa").get_json()["tiers"] == completo and c.get("/api/cliente/14409725").get_json()["tier"] is None
+    c2.post("/api/cargar", headers=H, json={"tiers": {"name": "Tier.xlsx", "map": {"14409725": "Tier 1"}}})
 
     # Listas de seguimiento del mes y visitas (el equipo también marca)
     lista = {"id": "cero-compra", "nombre": "Cero compra", "periodo": "2026-12", "name": "CERO.xlsx", "cols": ["Equipo"],

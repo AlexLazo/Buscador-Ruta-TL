@@ -454,7 +454,8 @@ def create_app(config=None):
         return jsonify(visitas=out, ruta_venta=maestro_actual(db())[0].get(codigo), seguimientos=segs,
                        visita=[info[3], info[4], info[5]] if info else None,
                        cliente={"n": info[1], "dir": info[6]} if info else None,
-                       ubic=base_cacheada(db(), "coords", dict, {}).get(codigo))
+                       ubic=base_cacheada(db(), "coords", dict, {}).get(codigo),
+                       tier=base_cacheada(db(), "tiers", dict, {}).get(codigo))
 
     @app.post("/api/cargar")
     @requiere("admin")
@@ -478,7 +479,7 @@ def create_app(config=None):
             anotar("Planificación", f"{p['date']} · {archivo} · {visitas} visitas")
             hechos.append(f"Planificación {p['date']}")
         for tipo, campo in (("rti", "list"), ("bdr", "list"), ("maestro", "map"), ("clientes", "list"),
-                            ("coords", "map")):
+                            ("coords", "map"), ("tiers", "map")):
             b = d.get(tipo)
             if not b:
                 continue
@@ -493,13 +494,17 @@ def create_app(config=None):
                          if CODIGO_RE.match(str(c)) and isinstance(v, list) and len(v) == 2
                          and all(isinstance(z, (int, float)) and not isinstance(z, bool) for z in v)
                          and 12.5 <= v[0] <= 15 and -91 <= v[1] <= -87}
+            if tipo == "tiers":
+                valor = {str(c): str(v).strip()[:30] for c, v in valor.items()
+                         if CODIGO_RE.match(str(c)) and isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip()}
             if tipo in ("maestro", "clientes") and not d.get("forzar"):
                 previo = cn.uno("SELECT n FROM seg_bases WHERE tipo = ?", (tipo,))
                 if previo and previo["n"] and len(valor) < previo["n"] * 0.5:
                     abort(409, f"La base de clientes actual tiene {previo['n']} clientes y este archivo solo {len(valor)}; "
                                "no la reemplacé. Si es una lista de seguimiento, debe traer latitud y longitud.")
-            if tipo == "coords":
-                previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'coords'")
+            if tipo == "coords" or (tipo == "tiers" and len(valor) < 1000):
+                # coordenadas: se suman; Tier: un archivo completo reemplaza, una lista corta solo actualiza a sus clientes
+                previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (tipo,))
                 valor = {**(json.loads(previo["datos"]) if previo else {}), **valor}
             archivo = str(b.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
@@ -553,7 +558,8 @@ def create_app(config=None):
             listas.append(dict(id=r["tipo"][4:], nombre=l["nombre"], periodo=l["periodo"], archivo=r["archivo"],
                                cargado=r["cargado"], cols=l["cols"], items=l["items"], visitas=vis,
                                marca=marca_de(r["tipo"][4:], l)))
-        return jsonify(clientes=base_cacheada(cn, "clientes", clientes_limpios, []), coords=base("coords", {}), listas=listas)
+        return jsonify(clientes=base_cacheada(cn, "clientes", clientes_limpios, []), coords=base("coords", {}),
+                       tiers=base("tiers", {}), listas=listas)
 
     @app.post("/api/visitas")
     @requiere()

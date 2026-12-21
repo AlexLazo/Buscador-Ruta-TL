@@ -20,6 +20,7 @@ Misma base técnica que la Plataforma de Distribución (Roadmap 2.0), pero en su
 | `BASE_BDR_*.xlsx` | Cuando cambie | `Ruta_New_SAP`, `TITULARES` |
 | `BASE_CH_*.xlsx` (base de clientes) | Cuando cambien las carteras | `Codigo` + `RUTA NVA` (SP…), y si vienen: `DIA NVO`, `Frec_New`, `SubCanal`, `direccion`, `CAJAS TOTALES 3M`. La usan **BDR** y **Mapa** |
 | Coordenadas (cualquier Excel) | Una vez, y al agregar clientes | Código de cliente + `Latitud` + `Longitud` (o una columna `Coordenadas` con «lat, long»). Si vienen dentro de BASE_CH, también sirven |
+| Tier (cualquier Excel) | Cuando cambie la clasificación | Código de cliente + columna `Tier` («Tier1», «TIER 2», «T3» o «3» quedan como «Tier N»). Puede venir dentro de BASE_CH o aparte; un archivo con 1,000+ clientes reemplaza los Tier, uno más corto solo actualiza a sus clientes |
 | Listas de seguimiento del mes (Cero compra, Foco ICE…) | Cada mes | Código de cliente + latitud/longitud + lo que traiga (ruta, día, equipo, cuota…). El nombre y el mes salen del archivo (`…0_COMPRA…`, `…ICE…`, fecha `18-12-2026`). Cargar otra vez el mismo mes la reemplaza sin perder las visitas marcadas; un mes nuevo empieza de cero |
 
 Los Excel se leen en el navegador de quien los carga; el servidor guarda el resultado en PostgreSQL y todo el
