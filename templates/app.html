@@ -249,6 +249,8 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .mk{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--c);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);color:#fff;font:700 11px/1 var(--fm);white-space:nowrap;transform:translate(-50%,-50%)}
 .mk.ok{background:#1f7a4d;opacity:.8}.mk.ok::after{content:"✓";margin-left:3px}
 .mk.dud{border-style:dashed;opacity:.7}
+#mapa.gris .leaflet-tile-pane{filter:grayscale(1) contrast(.72) brightness(1.12)}
+.zpop b{font-size:15px}.zpop .dd{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 8px}.zpop .dd span{padding:1px 7px;border-radius:6px;background:var(--gsoft);font:600 12px var(--fm)}
 .slab{font:700 11px var(--fm);color:var(--ink);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
 .yo{position:relative;width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);animation:pulso 2s ease-out infinite}
 .yo i{display:none;position:absolute;left:50%;top:50%;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #1a73e8;transform:translate(-50%,-50%) rotate(var(--r,0deg)) translateY(-17px)}
@@ -288,7 +290,8 @@ body[data-view=mapa] #cif{display:none}
       <select id="mSc" aria-label="Subcanal" style="min-height:46px;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel)"></select>
       <label class="tg" id="mPendL"><input type="checkbox" id="mPend"> <span>Solo pendientes de visita</span></label>
       <label class="tg"><input type="checkbox" id="mHoy"> Solo los que llevan entrega en el plan del día</label>
-      <label class="tg"><input type="checkbox" id="mSect"> Ver el sector de cada BDR</label>
+      <label class="tg"><input type="checkbox" id="mSect"> Ver la zona de cada BDR (tócala para ver su resumen)</label>
+      <label class="tg"><input type="checkbox" id="mGris"> Mapa en gris, sin relieve (los puntos se ven mejor)</label>
       <label class="tg"><input type="checkbox" id="mDud"> Mostrar ubicaciones dudosas (fuera de la zona)</label>
     </div></details>
   </div>
@@ -766,7 +769,7 @@ function renderBdr(sp){
 }
 /* ---------- mapa de clientes ---------- */
 const DIAS=[['L','Lunes'],['M','Martes'],['R','Miércoles'],['J','Jueves'],['V','Viernes'],['S','Sábado']],DIAN=Object.fromEntries(DIAS);
-const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#0f9d9a','#f032e6','#9a6324','#1f77b4','#b5172f','#6b8e23','#000075','#c99400','#e377c2','#17becf','#5c5c5c'];
+const PAL=['#e6194b','#2e9e44','#3157d6','#f58231','#7b2cbf','#0fa3b1','#d61f9d','#8c564b','#7f8c0a','#10236b','#9b1d20','#00756f','#c99400','#4b5563','#ff6f61','#6a5acd'];
 /* Zona de reparto del CD Chalatenango, amplia: una coordenada fuera de aquí se toma como dudosa */
 const ZONA={la:[13.75,14.50],lo:[-89.50,-88.55]};
 const CIUD=[['San Salvador',13.69,-89.19],['Soyapango',13.71,-89.14],['Santa Tecla',13.67,-89.28],['Apopa',13.80,-89.18],['San Miguel',13.48,-88.18],['Usulután',13.35,-88.44],['Sonsonate',13.72,-89.72],['Zacatecoluca',13.50,-88.87],['Cojutepeque',13.72,-88.93],['San Vicente',13.64,-88.78],['Ahuachapán',13.92,-89.85],['La Libertad',13.49,-89.32],['Santa Ana',13.99,-89.56],['Quezaltepeque',13.83,-89.27],['Chalatenango',14.04,-88.94]];
@@ -778,7 +781,7 @@ const MORA_C={al:'#c92a2a',no:'#9a5b00'},enAlerta=it=>it.dm>MF.umbral,fCorte=l=>
 const sigla=l=>SIGLA[l.id]||l.nombre.slice(0,3).toUpperCase(),lcol=(l,i)=>LCOL[l.id]||['#0b7285','#a61e4d','#5f3dc4','#2b8a3e'][i%4];
 const MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'],fPer=p=>{const [y,m]=String(p).split('-');return (MESES[+m-1]||'')+' '+y};
 let ultB=null,M=null,mapaL=null,capa=null,capaS=null,yoM=null,firma='',cercaLista=null,marcas={},E=[],SPS=[];
-const MF=(()=>{const d={vista:'todos',tl:'',sps:[],tiers:[],umbral:15,alerta:false,dia:'',sc:'',hoy:false,pend:false,sect:true,dud:false};try{return Object.assign(d,JSON.parse(localStorage.getItem('segcli.mapa')||'{}'))}catch(e){return d}})();
+const MF=(()=>{const d={vista:'todos',tl:'',sps:[],tiers:[],umbral:15,alerta:false,dia:'',sc:'',hoy:false,pend:false,sect:true,dud:false,gris:true};try{return Object.assign(d,JSON.parse(localStorage.getItem('segcli.mapa')||'{}'))}catch(e){return d}})();
 const guardarMF=()=>{try{localStorage.setItem('segcli.mapa',JSON.stringify(MF))}catch(e){}};
 const gmaps=(p,q)=>p?'https://www.google.com/maps/dir/?api=1&destination='+p[0]+','+p[1]+'&travelmode=driving':'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
 const waze=(p,q)=>p?'https://waze.com/ul?ll='+p[0]+','+p[1]+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(q)+'&navigate=yes';
@@ -845,6 +848,23 @@ function casco(pts){/* polígono convexo (cadena monótona) */
   for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
   return lo.slice(0,-1).concat(up.slice(0,-1)).map(q=>[q[1],q[0]]);
 }
+/* Zona de un BDR: se agrupan sus clientes que están a menos de 3 km entre sí; los grupos de menos de 5 (aislados) no estiran la zona */
+const ZCACHE={};
+function zonasDe(sp){const k=sp+'|'+M.clientes.length+'|'+Object.keys(M.coords).length;if(ZCACHE[k])return ZCACHE[k];
+  const pts=[];for(const b of M.clientes)if(b[2]===sp){const q=punto(b[0]);if(q.p&&!q.dud)pts.push(q.p)}
+  if(pts.length<3)return ZCACHE[k]=[];
+  const kx=111.32*Math.cos(pts[0][0]*Math.PI/180),ky=110.57,EPS=3,R=.5,xy=pts.map(p=>[p[1]*kx,p[0]*ky]),cel={},par=pts.map((_,i)=>i);
+  const raiz=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i};
+  xy.forEach((q,i)=>{const c=Math.floor(q[0]/EPS)+','+Math.floor(q[1]/EPS);(cel[c]||(cel[c]=[])).push(i)});
+  xy.forEach((q,i)=>{const ci=Math.floor(q[0]/EPS),cj=Math.floor(q[1]/EPS);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const j of cel[(ci+a)+','+(cj+b)]||[])
+    if(j>i){const dx=xy[j][0]-q[0],dy=xy[j][1]-q[1];if(dx*dx+dy*dy<=EPS*EPS)par[raiz(j)]=raiz(i)}});
+  const g={};pts.forEach((p,i)=>(g[raiz(i)]||(g[raiz(i)]=[])).push(p));
+  return ZCACHE[k]=Object.values(g).filter(c=>c.length>=5).map(c=>{const ex=[];for(const p of c)for(let t=0;t<8;t++){const an=t*Math.PI/4;ex.push([p[0]+R*Math.sin(an)/ky,p[1]+R*Math.cos(an)/kx])}
+    return{h:casco(ex),n:c.length,ce:c.reduce((a,p)=>[a[0]+p[0]/c.length,a[1]+p[1]/c.length],[0,0])}}).filter(z=>z.h).sort((a,b)=>b.n-a.n)}
+function popZona(sp){const cs=M.clientes.filter(b=>b[2]===sp),dd={};for(const b of cs)if(b[3])dd[b[3]]=(dd[b[3]]||0)+1;
+  return'<div class="zpop"><b>'+esc(sp)+(corto(sp)?' · '+esc(nomBdr(sp)):'')+'</b><div class="mut">'+fmtN(cs.length)+' clientes'+(tlDe(sp)?' · TL '+esc(tlDe(sp)):'')+'</div>'
+    +'<div class="dd">'+'LMRJVS'.split('').filter(d=>dd[d]).map(d=>'<span>'+d+' '+dd[d]+'</span>').join('')+'</div>'
+    +'<button class="btn sm" type="button" data-act="msolo" data-sp="'+esc(sp)+'">'+(MF.sps.length===1&&MF.sps[0]===sp?'Ver todos los BDR':'Ver solo este BDR')+'</button></div>'}
 function dibujarMarcas(reencuadrar=true){
   capa.clearLayers();capaS.clearLayers();marcas={};
   const vis=E.filter(e=>e.p&&(!e.dud||MF.dud)),vmax=vis.reduce((m,e)=>Math.max(m,vol(e.c)),1);
@@ -853,12 +873,13 @@ function dibujarMarcas(reencuadrar=true){
     if(e.listas.length===1&&e.listas[0].id==='mora'){const l=e.listas[0],it=l.by[e.c],al=enAlerta(it),ok=visto(l,e.c);
       m=L.marker(e.p,{icon:L.divIcon({className:'',html:'<div class="mk mora'+(al?' al':'')+(ok?' ok':'')+(e.dud?' dud':'')+'" style="--c:'+(al?MORA_C.al:MORA_C.no)+'">'+it.dm+'d</div>',iconSize:[0,0]}),keyboard:false,riseOnHover:true,zIndexOffset:al?1000+it.dm:it.dm})}
     else if(e.listas.length){const ok=e.listas.every(l=>visto(l,e.c));m=L.marker(e.p,{icon:L.divIcon({className:'',html:'<div class="mk'+(ok?' ok':'')+(e.dud?' dud':'')+'" style="--c:'+colorSp(e.sp)+'">'+esc(e.listas.map(sigla).join('·'))+'</div>',iconSize:[0,0]}),keyboard:false,riseOnHover:true})}
-    else{const hoy=D&&D.byCode[e.c];m=L.circleMarker(e.p,{radius:4+8*Math.sqrt(vol(e.c)/vmax),color:hoy?'#1c1b19':'#ffffff',weight:hoy?3:1.2,fillColor:colorSp(e.sp),fillOpacity:.85})}
+    else{const hoy=D&&D.byCode[e.c];m=L.circleMarker(e.p,{radius:5+7*Math.sqrt(vol(e.c)/vmax),color:hoy?'#1c1b19':'#ffffff',weight:hoy?3:1.5,fillColor:colorSp(e.sp),fillOpacity:.9})}
     m.bindPopup(()=>popCliente(e.c),{maxWidth:320,autoPanPaddingTopLeft:[10,80],autoPanPaddingBottomRight:[10,20]}).addTo(capa);marcas[e.c]=m;
   }
-  if(MF.sect){const g={};for(const e of vis)if(!e.dud)(g[e.sp]||(g[e.sp]=[])).push(e.p);
-    for(const sp in g){const h=casco(g[sp]),col=colorSp(sp);if(h)L.polygon(h,{color:col,weight:1.5,dashArray:'4 4',fillColor:col,fillOpacity:.07,interactive:false}).addTo(capaS);
-      const ce=g[sp].reduce((a,p)=>[a[0]+p[0]/g[sp].length,a[1]+p[1]/g[sp].length],[0,0]);L.marker(ce,{icon:L.divIcon({className:'',html:'<div class="slab">'+esc(sp)+(corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)}}
+  if(MF.sect){const sps=new Set(vis.map(e=>e.sp)),uno=sps.size===1;
+    for(const sp of sps){const col=colorSp(sp);zonasDe(sp).forEach((z,i)=>{
+      L.polygon(z.h,{pane:'zonas',color:col,weight:uno?2.5:1.5,opacity:.9,fillColor:col,fillOpacity:uno?.14:.09,bubblingMouseEvents:false}).bindPopup(()=>popZona(sp),{maxWidth:260}).addTo(capaS);
+      if(i===0||z.n>=20)L.marker(z.ce,{icon:L.divIcon({className:'',html:'<div class="slab" style="border-left:4px solid '+col+'">'+esc(sp)+(i===0&&corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)})}}
   const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar&&!GPS.follow){encuadrar();setTimeout(encuadrar,120)}
 }
 function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it.n||(b&&b[1])||'';
@@ -903,7 +924,7 @@ function chipsMapa(){
   $('#mDia').innerHTML=[['','Todos los días']].concat(DIAS).map(([k,n])=>'<button type="button" data-act="mfdia" data-d="'+k+'" aria-pressed="'+(MF.dia===k)+'" title="'+n+'">'+(k?k:n)+'</button>').join('');
   const scs=[...new Set(M.clientes.map(c=>c[5]).filter(Boolean))].sort();
   $('#mSc').innerHTML='<option value="">Todos los subcanales</option>'+scs.map(x=>'<option'+(MF.sc===x?' selected':'')+'>'+esc(x)+'</option>').join('');
-  $('#mHoy').checked=MF.hoy;$('#mHoy').disabled=!D;$('#mPend').checked=MF.pend&&MF.vista!=='todos';$('#mPend').disabled=MF.vista==='todos';$('#mPendL span').textContent=MF.vista==='todos'?'Solo pendientes de visita (elige una lista arriba: Cero compra, Foco ICE, Mora…)':'Solo pendientes de visita';$('#mTlLab').hidden=!TLS().length;$('#mSect').checked=MF.sect;$('#mDud').checked=MF.dud;
+  $('#mGris').checked=MF.gris;if(mapaL)mapaL.getContainer().classList.toggle('gris',MF.gris);$('#mHoy').checked=MF.hoy;$('#mHoy').disabled=!D;$('#mPend').checked=MF.pend&&MF.vista!=='todos';$('#mPend').disabled=MF.vista==='todos';$('#mPendL span').textContent=MF.vista==='todos'?'Solo pendientes de visita (elige una lista arriba: Cero compra, Foco ICE, Mora…)':'Solo pendientes de visita';$('#mTlLab').hidden=!TLS().length;$('#mSect').checked=MF.sect;$('#mDud').checked=MF.dud;
 }
 function entradasSinBdr(){const g=MF.sps;MF.sps=[];const r=entradas();MF.sps=g;return r}
 async function renderMapa(forzar){
@@ -916,7 +937,7 @@ async function renderMapa(forzar){
   const hay=E.some(e=>e.p&&(!e.dud||MF.dud));$('#mwrap').hidden=!hay&&!M.hayBase&&!M.listas.length;
   if(!$('#mwrap').hidden){
     try{await cargarLeaflet()}catch(e){info.innerHTML='<p class="nota">No se pudo abrir el mapa. Revisa la conexión.</p>';return}
-    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:false}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
+    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:false}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);mapaL.createPane('zonas').style.zIndex=350;mapaL.getContainer().classList.toggle('gris',MF.gris);capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
       const z=()=>mapaL.getContainer().classList.toggle('lejos',mapaL.getZoom()<12);mapaL.on('zoomend',z);z();
       mapaL.on('dragstart',()=>{if(GPS.follow){GPS.follow=false;gpsBoton()}});
       mapaL.on('popupopen',()=>{$('#mwrap').classList.add('pop-abierto');if(GPS.follow){GPS.follow=false;gpsBoton()}});mapaL.on('popupclose',()=>$('#mwrap').classList.remove('pop-abierto'))}
@@ -1007,7 +1028,7 @@ $('#fBus').addEventListener('submit',e=>{e.preventDefault();const v=ckey($('#q')
 $('#fr').addEventListener('input',renderRutas);
 $('#mSc').addEventListener('change',e=>{MF.sc=e.target.value;guardarMF();renderMapa()});
 document.addEventListener('change',e=>{if(e.target.id!=='mUmbral')return;const n=Math.round(+e.target.value);if(e.target.value!==''&&n>=0&&n<=365){MF.umbral=n;guardarMF();renderMapa()}});
-[['#mAlerta','alerta'],['#mHoy','hoy'],['#mPend','pend'],['#mSect','sect'],['#mDud','dud']].forEach(([q,k])=>$(q).addEventListener('change',e=>{MF[k]=e.target.checked;guardarMF();renderMapa()}));
+[['#mAlerta','alerta'],['#mHoy','hoy'],['#mPend','pend'],['#mSect','sect'],['#mDud','dud'],['#mGris','gris']].forEach(([q,k])=>$(q).addEventListener('change',e=>{MF[k]=e.target.checked;guardarMF();renderMapa()}));
 $('#mFull').addEventListener('click',e=>{const w=$('#mwrap'),on=w.classList.toggle('full');e.currentTarget.textContent=on?'Salir de pantalla completa':'Pantalla completa';document.body.style.overflow=on?'hidden':'';setTimeout(()=>mapaL&&mapaL.invalidateSize(),60)});
 $('#mBus').addEventListener('input',e=>{const q=norm(e.target.value),box=$('#mSug');if(q.length<2){box.hidden=true;return}const hits=E.filter(x=>marcas[x.c]&&(x.c.startsWith(q.replace(/\s/g,''))||norm(x.n).includes(q))).slice(0,8);box.innerHTML=hits.length?hits.map(x=>'<button type="button" data-act="mver" data-c="'+esc(x.c)+'">'+esc(x.n)+' <small>'+esc(x.c+' · '+x.sp)+'</small></button>').join(''):'<button type="button" disabled>Sin resultados en el mapa</button>';box.hidden=false});
 $('#cerca').addEventListener('click',gpsClick);$('#gpsOff').addEventListener('click',()=>gpsApagar());$('#ord').addEventListener('change',renderRutas);$('#fe').addEventListener('input',renderEquipo);
@@ -1023,6 +1044,7 @@ document.addEventListener('click',async e=>{
   if(a==='copyroad')copiar(roadText(b.dataset.r),b);
   if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
   if(a==='imgsab')abrirImagen(b.dataset.sp);
+  if(a==='msolo'){const sp=b.dataset.sp;MF.sps=MF.sps.length===1&&MF.sps[0]===sp?[]:[sp];mapaL.closePopup();guardarMF();renderMapa()}
   if(a==='mumbral'){MF.umbral=+b.dataset.n;guardarMF();renderMapa()}
   if(a==='copymora'){const l=M.listas.find(x=>x.id==='mora'),its=E.map(e=>l.by[e.c]).filter(Boolean),g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);
     const t='*Clientes en mora'+(MF.alerta?' con más de '+MF.umbral+' días':'')+(l.corte?' · corte '+fCorta(l.corte):'')+'*\n'+fmtN(its.length)+' clientes · '+fmtD(its.reduce((a,it)=>a+(it.m||0),0))+'\n'
