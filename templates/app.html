@@ -251,7 +251,8 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .mk.dud{border-style:dashed;opacity:.7}
 #mapa.gris .leaflet-tile-pane{filter:grayscale(1) contrast(.72) brightness(1.12)}
 .zpop b{font-size:15px}.zpop .dd{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 8px}.zpop .dd span{padding:1px 7px;border-radius:6px;background:var(--gsoft);font:600 12px var(--fm)}
-.slab{font:700 11px var(--fm);color:var(--ink);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none}
+.slab{width:max-content;font:700 12px/1.3 var(--fb);color:#1c1b19;background:rgba(255,255,255,.93);padding:3px 8px 3px 6px;border-left:4px solid var(--c,#888);border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.slab.tapada{visibility:hidden}
 .yo{position:relative;width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);animation:pulso 2s ease-out infinite}
 .yo i{display:none;position:absolute;left:50%;top:50%;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #1a73e8;transform:translate(-50%,-50%) rotate(var(--r,0deg)) translateY(-17px)}
 .yo.rumbo i{display:block}
@@ -264,7 +265,8 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .lejos .mk{min-width:14px;width:14px;height:14px;padding:0;font-size:0;border-width:2px}.lejos .mk.ok::after{content:none}
 body[data-view=mapa] #cif{display:none}
 .lejos .slab{display:none}.lejos.pocos .slab{display:block}
-.leaflet-popup-content{max-height:42vh}.mwrap.pop-abierto .mbus{display:none}
+.leaflet-popup-content{max-height:var(--pmax,42vh)}.mwrap.pop-abierto .mbus,.mwrap.pop-abierto .mbot,.mwrap.pop-abierto .leaflet-control-zoom{display:none}
+@media (max-width:520px){.leaflet-popup-content{margin:12px 14px;font-size:14px;min-width:0}}
 .pop details summary{cursor:pointer;color:var(--gold);font-weight:600;margin-top:4px}
 @media(max-width:480px){.ppl.pend li{grid-template-columns:1fr}.ppl.pend .acc{grid-column:1;justify-content:start}}
 </style>
@@ -852,6 +854,10 @@ function popZona(sp,enMapa){const cs=M.clientes.filter(b=>b[2]===sp),dd={};for(c
   return'<div class="zpop"><b>'+esc(sp)+(corto(sp)?' · '+esc(nomBdr(sp)):'')+'</b><div class="mut">'+fmtN(cs.length)+' clientes'+(enMapa!==cs.length?' · '+fmtN(enMapa)+' en el mapa con estos filtros':'')+(tlDe(sp)?' · TL '+esc(tlDe(sp)):'')+'</div>'
     +'<div class="dd">'+'LMRJVS'.split('').filter(d=>dd[d]).map(d=>'<span>'+d+' '+dd[d]+'</span>').join('')+'</div>'
     +'<button class="btn sm" type="button" data-act="msolo" data-sp="'+esc(sp)+'">'+(MF.sps.length===1&&MF.sps[0]===sp?'Ver todos los BDR':'Ver solo este BDR')+'</button></div>'}
+const anchoPop=()=>{const w=mapaL?mapaL.getSize().x:400;return Math.max(200,Math.min(320,w-60))};
+function etiquetas(){const ls=[...document.querySelectorAll('#mapa .slab')];ls.forEach(l=>l.classList.remove('tapada'));
+  const vis=[];for(const l of ls.sort((a,b)=>b.dataset.n-a.dataset.n)){const r=l.getBoundingClientRect();if(!r.width)continue;
+    if(vis.some(q=>r.left<q.right+4&&r.right>q.left-4&&r.top<q.bottom+2&&r.bottom>q.top-2))l.classList.add('tapada');else vis.push(r)}}
 function dibujarMarcas(reencuadrar=true){
   capa.clearLayers();capaS.clearLayers();marcas={};
   const vis=E.filter(e=>e.p&&(!e.dud||MF.dud)),vmax=vis.reduce((m,e)=>Math.max(m,vol(e.c)),1);
@@ -861,11 +867,12 @@ function dibujarMarcas(reencuadrar=true){
       m=L.marker(e.p,{icon:L.divIcon({className:'',html:'<div class="mk mora'+(al?' al':'')+(ok?' ok':'')+(e.dud?' dud':'')+'" style="--c:'+(al?MORA_C.al:MORA_C.no)+'">'+it.dm+'d</div>',iconSize:[0,0]}),keyboard:false,riseOnHover:true,zIndexOffset:al?1000+it.dm:it.dm})}
     else if(e.listas.length){const ok=e.listas.every(l=>visto(l,e.c));m=L.marker(e.p,{icon:L.divIcon({className:'',html:'<div class="mk'+(ok?' ok':'')+(e.dud?' dud':'')+'" style="--c:'+colorSp(e.sp)+'">'+esc(e.listas.map(sigla).join('·'))+'</div>',iconSize:[0,0]}),keyboard:false,riseOnHover:true})}
     else{const hoy=D&&D.byCode[e.c];m=L.circleMarker(e.p,{radius:5+7*Math.sqrt(vol(e.c)/vmax),color:hoy?'#1c1b19':'#ffffff',weight:hoy?3:1.5,fillColor:colorSp(e.sp),fillOpacity:.9})}
-    m.bindPopup(()=>popCliente(e.c),{maxWidth:320,autoPanPaddingTopLeft:[10,80],autoPanPaddingBottomRight:[10,20]}).addTo(capa);marcas[e.c]=m;
+    m.bindPopup(()=>popCliente(e.c),{maxWidth:anchoPop(),autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[8,8]}).addTo(capa);marcas[e.c]=m;
   }
   if(MF.sect){const g={};for(const e of vis)if(!e.dud)(g[e.sp]||(g[e.sp]=[])).push(e.p);
-    for(const sp in g){const h=casco(g[sp]),col=colorSp(sp);const n=g[sp].length;if(h)L.polygon(h,{pane:'zonas',color:col,weight:1.5,dashArray:'4 4',fillColor:col,fillOpacity:.07,bubblingMouseEvents:false}).bindPopup(()=>popZona(sp,n),{maxWidth:280}).addTo(capaS);
-      const ce=g[sp].reduce((a,p)=>[a[0]+p[0]/g[sp].length,a[1]+p[1]/g[sp].length],[0,0]);L.marker(ce,{icon:L.divIcon({className:'',html:'<div class="slab">'+esc(sp)+(corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)}}
+    for(const sp in g){const h=casco(g[sp]),col=colorSp(sp);const n=g[sp].length;if(h)L.polygon(h,{pane:'zonas',color:col,weight:1.5,dashArray:'4 4',fillColor:col,fillOpacity:.07,bubblingMouseEvents:false}).bindPopup(()=>popZona(sp,n),{maxWidth:Math.min(280,anchoPop()),autoPanPaddingTopLeft:[8,8],autoPanPaddingBottomRight:[8,8]}).addTo(capaS);
+      const ce=g[sp].reduce((a,p)=>[a[0]+p[0]/g[sp].length,a[1]+p[1]/g[sp].length],[0,0]);L.marker(ce,{icon:L.divIcon({className:'',html:'<div class="slab" data-n="'+g[sp].length+'" style="--c:'+col+'">'+esc(sp)+(corto(sp)?' · '+esc(corto(sp)):'')+'</div>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(capaS)}
+    setTimeout(etiquetas,0)}
   const b=vis.filter(e=>MF.dud||!e.dud).map(e=>e.p);ultB=b.length?L.latLngBounds(b):null;if(reencuadrar&&!GPS.follow){encuadrar();setTimeout(encuadrar,120)}
 }
 function filaPend(l,it){const b=M.B[it.c],pt=punto(it.c),vv=l.visitas[it.c],n=it.n||(b&&b[1])||'';
@@ -923,7 +930,8 @@ async function renderMapa(forzar){
   const hay=E.some(e=>e.p&&(!e.dud||MF.dud));$('#mwrap').hidden=!hay&&!M.hayBase&&!M.listas.length;
   if(!$('#mwrap').hidden){
     try{await cargarLeaflet()}catch(e){info.innerHTML='<p class="nota">No se pudo abrir el mapa. Revisa la conexión.</p>';return}
-    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:false}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);mapaL.getContainer().classList.toggle('gris',MF.gris);mapaL.createPane('zonas').style.zIndex=350;capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
+    if(!mapaL){mapaL=L.map('mapa',{preferCanvas:false}).setView([14.1,-89.05],10);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(mapaL);mapaL.getContainer().classList.toggle('gris',MF.gris);mapaL.createPane('zonas').style.zIndex=350;
+      const pmax=()=>{const y=mapaL.getSize().y;if(y)mapaL.getContainer().style.setProperty('--pmax',Math.max(180,y-80)+'px')};pmax();mapaL.on('resize',pmax);mapaL.on('zoomend moveend',()=>setTimeout(etiquetas,0));capaS=L.layerGroup().addTo(mapaL);capa=L.layerGroup().addTo(mapaL);
       const z=()=>mapaL.getContainer().classList.toggle('lejos',mapaL.getZoom()<12);mapaL.on('zoomend',z);z();
       mapaL.on('dragstart',()=>{if(GPS.follow){GPS.follow=false;gpsBoton()}});
       mapaL.on('popupopen',()=>{$('#mwrap').classList.add('pop-abierto');if(GPS.follow){GPS.follow=false;gpsBoton()}});mapaL.on('popupclose',()=>$('#mwrap').classList.remove('pop-abierto'))}
