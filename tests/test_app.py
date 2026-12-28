@@ -95,12 +95,12 @@ def probar(url):
         "coords": {"name": "Coordenadas.xlsx", "map": {"14409725": [14.0333, -88.9333], "13158156": [40.4, -3.7]}}})
     assert r.status_code == 200, r.data
     m = c.get("/api/mapa").get_json()
-    assert m["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]
+    assert m["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5, None, None, None, None, None]]
     # Celdas vacías quedan vacías (y se repara el «None» que guardaba una versión anterior)
     c2.post("/api/cargar", headers=H, json={"clientes": {"name": "B.xlsx", "list": [
         ["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", None, "", "Calle", None], ["13158156", "X", "SP0170", "J", 1, "None", "None", "None"]]}})
-    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", None, None, "Calle", None],
-                                                       ["13158156", "X", "SP0170", "J", 1, None, None, None]]
+    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", None, None, "Calle", None, None, None, None, None, None],
+                                                       ["13158156", "X", "SP0170", "J", 1, None, None, None, None, None, None, None, None]]
     c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]}})
     assert m["coords"] == {"14409725": [14.0333, -88.9333]}
     # Las coordenadas se suman a las que ya había
@@ -120,7 +120,20 @@ def probar(url):
     # Un archivo que no trae subcanal, dirección ni cajas (el de coordenadas) conserva esos datos de la base guardada
     c2.post("/api/cargar", headers=H, json={"clientes": {"name": "Coord.xlsx", "campos": [True, True, True, True, True, False, False, False],
                                                           "list": [["14409725", "BETANIA", "SP0170", "J", 0.5, None, None, None]]}})
-    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "BETANIA", "SP0170", "J", 0.5, "TIENDA", "Calle", 12.5]]
+    assert c.get("/api/mapa").get_json()["clientes"] == [["14409725", "BETANIA", "SP0170", "J", 0.5, "TIENDA", "Calle", 12.5, None, None, None, None, None]]
+    # Campos nuevos: despacho gratis, cajas Beer/Nabs, drop size y otras columnas (p. ej. cooler); la página vieja manda 8 campos y no los borra
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5,
+             "LJ", 4.5, 8, None, {"Tipo de cooler": "VR-12", "Cupo": 12, "vacío": "", "x": None}]]}})
+    assert c.get("/api/mapa").get_json()["clientes"][0][8:] == ["LJ", 4.5, 8, None, {"Tipo de cooler": "VR-12", "Cupo": 12}]
+    c2.post("/api/cargar", headers=H, json={"clientes": {"name": "Coord.xlsx", "campos": [True] * 5 + [False] * 3,
+                                                          "list": [["14409725", "BETANIA", "SP0170", "J", 0.5]]}})
+    assert c.get("/api/mapa").get_json()["clientes"][0] == ["14409725", "BETANIA", "SP0170", "J", 0.5, "TIENDA", "Calle", 12.5, "LJ", 4.5, 8, None, {"Tipo de cooler": "VR-12", "Cupo": 12}]
+    # Equipos de frío: una lista corta actualiza a sus clientes; un archivo completo reemplaza
+    c2.post("/api/cargar", headers=H, json={"equipos": {"name": "0_COMPRA.xlsx", "map": {"14409725": [["Nabs", "FROST192PV", "1", "2010102198", "5055321"]], "x": [["a"]]}}})
+    c2.post("/api/cargar", headers=H, json={"equipos": {"name": "ICE.xlsx", "map": {"13158156": [["Beer", "V-19 HC", "2", "S1"]]}}})
+    assert c.get("/api/mapa").get_json()["equipos"] == {"14409725": [["Nabs", "FROST192PV", "1", "2010102198", "5055321"]], "13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}
+    c2.post("/api/cargar", headers=H, json={"equipos": {"name": "Equipos.xlsx", "completa": True, "map": {"13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}}})
+    assert c.get("/api/mapa").get_json()["equipos"] == {"13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}
     c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]}})
 
     # Listas de seguimiento del mes y visitas (el equipo también marca)

@@ -217,8 +217,28 @@ def limpio(x):
     return None if t in ("", "None", "null", "nan") else t
 
 
+NCAMPOS = 13          # código, nombre, SP, día, frecuencia, subcanal, dirección, cajas 3M, despacho gratis, cajas Beer, cajas Nabs, drop size, otros datos
+
+
+def extras_limpios(x):
+    """Otras columnas de la base (p. ej. tipo de cooler): {etiqueta: valor}."""
+    if not isinstance(x, dict):
+        return None
+    out = {}
+    for k, v in list(x.items())[:12]:
+        v = limpio(v)
+        if v is not None:
+            out[str(k)[:40]] = v if isinstance(v, (int, float)) else str(v)[:120]
+    return out or None
+
+
+def fila_limpia(r):
+    r = (list(r) + [None] * NCAMPOS)[:NCAMPOS]
+    return [extras_limpios(x) if k == NCAMPOS - 1 else limpio(x) for k, x in enumerate(r)]
+
+
 def clientes_limpios(lista):
-    return [[limpio(x) for x in r] for r in lista]
+    return [fila_limpia(r) for r in lista]
 
 
 def clientes_por_codigo(lista):
@@ -481,7 +501,7 @@ def create_app(config=None):
             anotar("Planificación", f"{p['date']} · {archivo} · {visitas} visitas")
             hechos.append(f"Planificación {p['date']}")
         for tipo, campo in (("rti", "list"), ("bdr", "list"), ("maestro", "map"), ("clientes", "list"),
-                            ("coords", "map"), ("tiers", "map")):
+                            ("coords", "map"), ("tiers", "map"), ("equipos", "map")):
             b = d.get(tipo)
             if not b:
                 continue
@@ -489,10 +509,11 @@ def create_app(config=None):
             if not isinstance(valor, list if campo == "list" else dict):
                 abort(400, f"Base {tipo} con formato inesperado.")
             if tipo == "clientes":
-                valor = [[limpio(x) for x in (r + [None] * 8)[:8]]
-                         for r in valor if isinstance(r, list) and r and CODIGO_RE.match(str(r[0]))]
+                valor = [fila_limpia(r) for r in valor if isinstance(r, list) and r and CODIGO_RE.match(str(r[0]))]
                 campos = b.get("campos")
-                if isinstance(campos, list) and len(campos) == 8 and not all(campos):
+                if isinstance(campos, list) and 8 <= len(campos) <= NCAMPOS:
+                    campos = (campos + [False] * NCAMPOS)[:NCAMPOS]   # una versión anterior de la página manda 8
+                if isinstance(campos, list) and len(campos) == NCAMPOS and not all(campos):
                     # el archivo no trae todas las columnas (p. ej. el de coordenadas no trae subcanal ni cajas):
                     # lo que falta se conserva de la base guardada
                     previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = 'clientes'")
@@ -507,12 +528,20 @@ def create_app(config=None):
             if tipo == "tiers":
                 valor = {str(c): str(v).strip()[:30] for c, v in valor.items()
                          if CODIGO_RE.match(str(c)) and isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip()}
+            if tipo == "equipos":
+                limpio_eq = {}
+                for c, lst in valor.items():
+                    if CODIGO_RE.match(str(c)) and isinstance(lst, list):
+                        eqs = [[str(v or "")[:40] for v in (e + [""] * 5)[:5]] for e in lst[:8] if isinstance(e, list)]
+                        if eqs:
+                            limpio_eq[str(c)] = eqs
+                valor = limpio_eq
             if tipo in ("maestro", "clientes") and not d.get("forzar"):
                 previo = cn.uno("SELECT n FROM seg_bases WHERE tipo = ?", (tipo,))
                 if previo and previo["n"] and len(valor) < previo["n"] * 0.5:
                     abort(409, f"La base de clientes actual tiene {previo['n']} clientes y este archivo solo {len(valor)}; "
                                "no la reemplacé. Si es una lista de seguimiento, debe traer latitud y longitud.")
-            if tipo == "coords" or (tipo == "tiers" and len(valor) < 1000):
+            if tipo == "coords" or (tipo in ("tiers", "equipos") and len(valor) < 1000 and not b.get("completa")):
                 # coordenadas: se suman; Tier: un archivo completo reemplaza, una lista corta solo actualiza a sus clientes
                 previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (tipo,))
                 valor = {**(json.loads(previo["datos"]) if previo else {}), **valor}
@@ -577,7 +606,7 @@ def create_app(config=None):
                                cargado=r["cargado"], corte=l.get("corte"), cols=l["cols"], items=l["items"], visitas=vis,
                                marca=marca_de(r["tipo"][4:], l)))
         return jsonify(clientes=base_cacheada(cn, "clientes", clientes_limpios, []), coords=base("coords", {}),
-                       tiers=base("tiers", {}), listas=listas)
+                       tiers=base("tiers", {}), equipos=base("equipos", {}), listas=listas)
 
     @app.post("/api/visitas")
     @requiere()

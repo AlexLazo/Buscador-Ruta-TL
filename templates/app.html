@@ -245,6 +245,19 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .pop .hoy,.pop .seg{margin-top:8px;padding:8px 10px;border-radius:10px;font-size:13px}
 .pop .hoy{background:var(--gsoft);color:var(--gold);font-weight:600}
 .pop .seg{border:1px solid var(--line)}.pop .seg dl{margin:4px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 8px}.pop .seg dt{color:var(--muted)}.pop .seg dd{margin:0;overflow-wrap:anywhere}
+.pop .chips{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px}.pop .etq{display:inline-block;padding:2px 9px;border-radius:999px;font:700 12px/1.5 var(--fb);color:#fff;white-space:nowrap}
+.pop .etq.hoy{background:var(--gsoft);color:var(--gold)}.pop .etq.mal{background:#c92a2a}.pop .etq.med{background:#9a5b00}
+.pop .etq.lst{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--c)}
+.pop .kv{margin:8px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:13.5px}.pop .kv dt{color:var(--muted)}.pop .kv dd{margin:0;overflow-wrap:anywhere}
+.pop h4{margin:12px 0 4px;font:700 11.5px var(--fb);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pop .vol{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px}.pop .vol div{border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center}
+.pop .vol b{display:block;font-size:17px;font-family:var(--fm)}.pop .vol span{font-size:11.5px;color:var(--muted)}
+.pop .bn{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:8px;background:#0fa3b1}.pop .bn i{background:#c99400}.pop .bn i+i{display:none}
+.pop .bnl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:2px}.pop .bnl span:first-child{color:#c99400}.pop .bnl span:last-child{color:#0fa3b1}
+.pop .eqs{margin:0;padding-left:18px;font-size:13.5px}.pop .eqs li{margin:2px 0}
+.pop .hoy b{font-size:13.5px}.pop .rtil a.btn:not(.wa){color:var(--ink)}
+.pop .rtil{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;color:var(--ink);font-weight:500}.pop .rtil .btn{margin-left:4px}
+.pop details.mas{margin-top:8px}
 .pop .dud{margin-top:8px;color:var(--bad);font-weight:600;font-size:13px}
 .mk{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--c);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);color:#fff;font:700 11px/1 var(--fm);white-space:nowrap;transform:translate(-50%,-50%)}
 .mk.ok{background:#1f7a4d;opacity:.8}.mk.ok::after{content:"✓";margin-left:3px}
@@ -450,13 +463,20 @@ function parseMaestro(rows,hi){
   const h=rows[hi].map(norm),body=rows.slice(hi+1,hi+400),cc=colCodigo(h,body);if(cc<0)return null;
   let rc=-1;h.forEach((x,k)=>{if(rc>=0||k===cc)return;const vals=body.map(r=>txt((r||[])[k])).filter(Boolean);if(vals.length&&vals.filter(v=>/^SP\d/i.test(v)).length/vals.length>.5)rc=k});if(rc<0)return null;
   const cn=[hcol(h,/^NOMBRE ?NEGOCIO$/,/^(NOMBRE|NEGOCIO|RAZON SOCIAL)$/,/NOMBRE/),hcol(h,/^CLIENTE$/,/^NOMBRE ?(DEL )?CLIENTE$/)].find(k=>k>=0&&k!==cc&&k!==rc)??-1,cd=hcol(h,/^DIA NVO$/,/^DIA( DE)? VISITA$/,/^DIA$/,/^DIA/),cf=hcol(h,/^FREC(_NEW|UENCIA)?$/,/^FREC/),
-        cs=hcol(h,/^SUB ?CANAL$/,/CANAL/),c1=hcol(h,/^DIRECCION$/),c2=hcol(h,/^DIRECCION ?2$/),cv=hcol(h,/^CAJAS TOTALES 3M$/,/CAJAS.*3M/,/^TOTAL.*3M$/),geo=leerCoords(h,rows,hi);
+        cs=hcol(h,/^SUB ?CANAL$/,/CANAL/),c1=hcol(h,/^DIRECCION$/),c2=hcol(h,/^DIRECCION ?2$/),cv=hcol(h,/^CAJAS TOTALES 3M$/,/CAJAS.*3M/,/^TOTAL.*3M$/),geo=leerCoords(h,rows,hi),
+        cfr=hcol(h,/^DIAS?[ _]*FREE/,/DESPACHO GRATIS/,/^DIAS? (DE )?DESPACHO/),cbe=hcol(h,/^BEER CAJAS/,/^CAJAS BEER/),cna=hcol(h,/^NABS CAJAS/,/^CAJAS NABS/),cdr=hcol(h,/DROP[ _]?SIZE/,/^DROP/);
+  /* otras columnas (p. ej. tipo de cooler): se muestran tal cual en la tarjeta del cliente */
+  const usadas=new Set([cc,rc,cn,cd,cf,cs,c1,c2,cv,cfr,cbe,cna,cdr,colTier(h,body)]),fuera=/^(LOCALIDAD|TL|TEAM LEADER|BDR|BDR NVO|BDR NUEVO|LAT|LON|LNG|X|Y|COORDENADAS?)\b|_3M$|^(BEER|NABS|TOTAL)[ _]3M$/;
+  const extra=h.map((x,k)=>k).filter(k=>h[k]&&!usadas.has(k)&&!fuera.test(h[k])&&new Set(body.map(r=>txt((r||[])[k])).filter(Boolean)).size>1).slice(0,10),eti=extra.map(k=>txt(rows[hi][k]).slice(0,40));
   const map={},clientes=[],coords={};let n=0,nc=0;
   for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const c=ckey(g(row,cc)),r=txt(g(row,rc)).toUpperCase();if(!c||!/^SP/.test(r))continue;
     map[c]=r;n++;const f=frecNum(g(row,cf)),v=numc(g(row,cv));
-    clientes.push([c,txt(g(row,cn)),r,txt(g(row,cd)).toUpperCase().slice(0,3),f,txt(g(row,cs)),[txt(g(row,c1)),txt(g(row,c2))].filter(x=>/[A-Za-z0-9]{2}/.test(x)).join(' · '),v==null?null:Math.round(v*10)/10]);
+    const r1=x=>{const y=numc(g(row,x));return y==null?null:Math.round(y*10)/10},ex={};
+    extra.forEach((k,j)=>{const y=g(row,k);if(y!=null&&y!==''){ex[eti[j]]=typeof y==='number'?Math.round(y*100)/100:txt(y).slice(0,120)}});
+    clientes.push([c,txt(g(row,cn)),r,txt(g(row,cd)).toUpperCase().slice(0,3),f,txt(g(row,cs)),[txt(g(row,c1)),txt(g(row,c2))].filter(x=>/[A-Za-z0-9]{2}/.test(x)).join(' · '),v==null?null:Math.round(v*10)/10,
+      txt(g(row,cfr)).toUpperCase().slice(0,12),r1(cbe),r1(cna),r1(cdr),Object.keys(ex).length?ex:null]);
     if(geo){const p=geo(row);if(p){coords[c]=p;nc++}}}
-  const campos=[true,cn>=0,true,cd>=0,cf>=0,cs>=0,c1>=0||c2>=0,cv>=0];
+  const campos=[true,cn>=0,true,cd>=0,cf>=0,cs>=0,c1>=0||c2>=0,cv>=0,cfr>=0,cbe>=0,cna>=0,cdr>=0,extra.length>0];
   return n?{kind:'maestro',map,n,clientes,coords,nc,campos}:null}
 /* Frecuencia: número (1 = semanal, 0.5 = quincenal) o texto («SEMANAL», «15 DIAS»…) */
 const frecNum=v=>{const x=numc(v);if(x!=null)return x;const t=norm(v);return!t?null:/SEMANA/.test(t)&&!/2 SEMANAS/.test(t)?1:/QUINCE|15|2 SEMANAS/.test(t)?0.5:/MENSUAL|MES|30/.test(t)?0.25:null};
@@ -487,6 +507,15 @@ function parseSeguimiento(rows,hi,fname){
   const items=orden.map(c=>{const it=by[c];return{c,n:it.n,sp:it.sp,d:it.d,p:it.p,x:it.xs.map(z=>[...z].join(' / '))}});
   return items.length?{kind:'seg',id,nombre,periodo,cols:det.map(k=>txt(raw[k])),items,np:items.filter(it=>enZona(it.p)).length,nd:items.filter(it=>it.p&&!enZona(it.p)).length}:null;
 }
+/* Equipos de frío: cualquier archivo con código de cliente + Denominación/Modelo o N° de serie */
+const esEquipos=h=>h.some(x=>/^DENOMINACION$|^MODELO|COOLER|ENFRIADOR/.test(x))||h.some(x=>/SERIE/.test(x))&&h.some(x=>/^DIVISION|PUERTAS?$/.test(x));
+function parseEquipos(rows,hi){const h=rows[hi].map(norm),body=rows.slice(hi+1,hi+400),cc=colCodigo(h,body);if(cc<0)return null;
+  const cdv=hcol(h,/^DIVISION/),cmo=hcol(h,/^DENOMINACION$/,/^MODELO/,/COOLER|ENFRIADOR/),cpu=hcol(h,/^PUERTAS?$/),cse=hcol(h,/SERIE/),cin=hcol(h,/INVENTARIO/);
+  const map={};let n=0;
+  for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc));if(!/^\d{4,15}$/.test(c))continue;
+    const e=[txt(g(row,cdv)),txt(g(row,cmo)),txt(g(row,cpu)),txt(g(row,cse)),txt(g(row,cin))].map(x=>x.slice(0,40));if(!e[1]&&!e[3])continue;
+    const l=map[c]||(map[c]=[]);if(l.length<8&&!l.some(q=>q[3]&&q[3]===e[3])){l.push(e);n++}}
+  const nc=Object.keys(map).length;return nc?{kind:'equipos',map,n,nc,total:rows.length-hi-1}:null}
 /* Mora: CODIGO, NEGOCIO, CLIENTE (propietario), DIA, RUTA, Limite, Total, SALDO EN MORA, DIAS DE FACTURA… */
 const esMora=h=>h.some(x=>/MORA/.test(x))&&h.some(x=>/^DIAS? (DE )?(FACTURA|MORA|ATRASO|VENCID)/.test(x));
 const fmtD=v=>'$'+fmtN(v,2);
@@ -521,9 +550,11 @@ function parseTiers(rows,hi){const h=rows[hi].map(norm),body=rows.slice(hi+1,hi+
   return n?{kind:'tier',map,n,cnt}:null}
 function parseCoords(rows,hi){const h=rows[hi].map(norm),cc=colCodigo(h,rows.slice(hi+1,hi+400)),geo=leerCoords(h,rows,hi);if(cc<0||!geo)return null;const map={};let n=0;for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[],c=ckey(g(row,cc)),p=c&&geo(row);if(p){map[c]=p;n++}}return n?{kind:'coords',map,n}:null}
 function parseBook(wb,fname){const out=[];for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});let i=findHeader(rows,h=>h.includes('CLIENTE')&&h.includes('LLEGADA'));if(i>=0){const p=parsePlan(rows,i,fname);if(p){out.push(p);continue}}i=findHeader(rows,h=>h.some(x=>/CLIENTE|COD[ _.]*CLI|SOLICITANTE|CUSTOMER|^COD(IGO)?$/.test(x)));if(i>=0){const h=rows[i].map(norm),nd=rows.slice(i+1).filter(r=>r&&r.some(v=>v!=null&&v!=='')).length,geo=leerCoords(h,rows,i);
-    if(esMora(h)){const mo=parseMora(rows,i,fname);if(mo){out.push(mo);continue}}const tc=colTier(h,rows.slice(i+1,i+400)),tr=tc>=0?parseTiers(rows,i):null;
+    if(esMora(h)){const mo=parseMora(rows,i,fname);if(mo){out.push(mo);continue}}
+    const eq=esEquipos(h)?parseEquipos(rows,i):null;
+    if(eq&&hcol(h,/^DIA/)<0){out.push(eq);continue}/* base de equipos sola: no toca la base de clientes */const tc=colTier(h,rows.slice(i+1,i+400)),tr=tc>=0?parseTiers(rows,i):null;
     if(tr&&hcol(h,/^DIA/)<0){/* archivo de Tier (y quizá coordenadas): no toca la base */out.push(tr);const pc=geo&&parseCoords(rows,i);if(pc)out.push(pc);continue}
-    const m=nd>1000?(parseMaestro(rows,i)||parseCoords(rows,i)):geo?(parseSeguimiento(rows,i,fname)||parseCoords(rows,i)):parseMaestro(rows,i);if(m||tr){if(m)out.push(m);if(tr)out.push(tr);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
+    const m=nd>1000?(parseMaestro(rows,i)||parseCoords(rows,i)):geo?(parseSeguimiento(rows,i,fname)||parseCoords(rows,i)):parseMaestro(rows,i);if(m||tr||eq){if(m)out.push(m);if(tr)out.push(tr);if(eq)out.push(eq);continue}}i=findHeader(rows,h=>h.includes('RUTA_NEW_SAP')||h.includes('TITULARES'));if(i>=0){out.push({kind:'bdr',list:parsePeople(rows,i,{r:['RUTA_NEW_SAP','RUTA'],n:['TITULARES','NOMBRE','BDR'],t:['RTI','TELEFONO','CELULAR'],tm:['TEAM_NEW','TEAM','SUPERVISOR'],tl:['TL']})});continue}i=findHeader(rows,h=>h.some(x=>x==='RUTA'||x==='RUTAS')&&h.includes('NOMBRE')&&h.some(x=>x.startsWith('TELEFONO')));if(i>=0){out.push({kind:'rti',list:parsePeople(rows,i,{r:['RUTA','RUTAS'],n:['NOMBRE'],t:['TELEFONO']})});continue}}return out}
 
 async function handleFiles(files){
   const box=$('#msg'),lines=[],pay={plans:[]};let ultima=null;
@@ -544,6 +575,7 @@ async function handleFiles(files){
           const tot=x.items.reduce((a,it)=>a+it.m,0),al=x.items.filter(it=>it.dm>15).length;
           lines.push(['ok',f.name+': mora'+(x.corte?' al '+fCorta(x.corte):'')+' · '+fmtN(x.items.length)+' clientes con saldo vencido de '+fmtN(x.n)+' con crédito · '+fmtD(tot)+' en mora · '+fmtN(al)+' con más de 15 días.'])}
         else if(x.kind==='seg'){(pay.seguimientos||(pay.seguimientos=[])).push({id:x.id,nombre:x.nombre,periodo:x.periodo,cols:x.cols,items:x.items,name:f.name});const cm=Object.fromEntries(x.items.filter(it=>enZona(it.p)).map(it=>[it.c,it.p]));if(Object.keys(cm).length)pay.coords={name:(pay.coords||{}).name||f.name,map:Object.assign((pay.coords||{}).map||{},cm)};lines.push(['ok',f.name+': lista de seguimiento «'+x.nombre+'» ('+fPer(x.periodo)+') · '+fmtN(x.items.length)+' clientes, '+fmtN(x.np)+' con ubicación en la zona'+(x.nd?' · '+fmtN(x.nd)+' con ubicación fuera de la zona: se marcan como dudosas':'')+'.'])}
+        else if(x.kind==='equipos'){pay.equipos={name:f.name,completa:x.total>=1000,map:Object.assign((pay.equipos||{}).map||{},x.map)};lines.push(['ok',f.name+': '+fmtN(x.n)+' equipos de frío de '+fmtN(x.nc)+' clientes.'])}
         else if(x.kind==='tier'){pay.tiers={name:f.name,map:Object.assign((pay.tiers||{}).map||{},x.map)};if(VER_TIER)lines.push(['ok',f.name+': Tier de '+fmtN(x.n)+' clientes · '+Object.keys(x.cnt).sort(ordTier).map(t=>t+': '+fmtN(x.cnt[t])).join(', ')+'.'])}
         else if(x.kind==='coords'){pay.coords={name:f.name,map:Object.assign((pay.coords||{}).map||{},x.map)};lines.push(['ok',f.name+': coordenadas de '+fmtN(x.n)+' clientes.'])}
       }
@@ -551,7 +583,7 @@ async function handleFiles(files){
   }
   const nb=S.files&&S.files.maestro&&S.files.maestro.n;
   if(pay.maestro&&nb&&Object.keys(pay.maestro.map).length<nb*0.5){lines.push(['err',pay.maestro.name+': trae '+fmtN(Object.keys(pay.maestro.map).length)+' clientes y la base actual tiene '+fmtN(nb)+'; no reemplacé la base. Si es una lista de seguimiento, debe traer latitud y longitud.']);delete pay.maestro;delete pay.clientes}
-  if(pay.plans.length||pay.rti||pay.bdr||pay.maestro||pay.coords||pay.tiers||pay.seguimientos){
+  if(pay.plans.length||pay.rti||pay.bdr||pay.maestro||pay.coords||pay.tiers||pay.equipos||pay.seguimientos){
     try{await api('/api/cargar',pay);lines.push(['ok','Guardado en la base de datos. El equipo ya lo ve.'])}
     catch(e){lines.push(['err','No se pudo guardar en el servidor: '+e.message+'. Inténtalo de nuevo.'])}
   }
@@ -808,7 +840,7 @@ function botonVisita(l,c,largo){const vv=l.visitas[c];
   return'<button class="btn sm vis" type="button" data-act="visita" data-l="'+esc(l.id)+'" data-c="'+esc(c)+'" aria-pressed="'+!!vv+'">'+(vv?'Visitado ✓'+(largo?' '+esc(fVis(vv)):''):largo?'Marcar visitado':'Visitado')+'</button>'}
 /* Une la base y las listas de seguimiento en una entrada por cliente */
 function prepMapa(){
-  M.B=Object.fromEntries(M.clientes.map(c=>[c[0],c]));M.tiers=M.tiers||{};
+  M.B=Object.fromEntries(M.clientes.map(c=>[c[0],c]));M.tiers=M.tiers||{};M.equipos=M.equipos||{};
   M.listas.forEach((l,i)=>{for(const it of l.items){const b=M.B[it.c];if(b){it.sp=it.sp||b[2];it.d=it.d||b[3];it.n=it.n||b[1]}}l.by=Object.fromEntries(l.items.map(it=>[it.c,it]));l.i=i});
   SPS=[...new Set([...M.clientes.map(c=>c[2]),...M.listas.flatMap(l=>l.items.map(it=>it.sp))].filter(Boolean))].sort();
   M.hayBase=Object.keys(M.coords).some(c=>M.B[c]&&enZona(M.coords[c]));
@@ -829,19 +861,52 @@ function entradas(){
     for(const it of l.items){if(!pasa(it.c,it.sp,it.d))continue;if(MF.pend&&visto(l,it.c))continue;if(l.id==='mora'&&MF.alerta&&!enAlerta(it))continue;const e=out[it.c]||(out[it.c]={c:it.c,n:it.n||(M.B[it.c]||[])[1]||'',sp:it.sp,dia:it.d,listas:[]});e.listas.push(l)}}
   return Object.values(out).map(e=>Object.assign(e,punto(e.c)));
 }
+/* columnas de equipo que ya salen en «Equipo de frío» */
+const EQCOL=/DIVISION|SERIE|PUERTAS|DENOMINACION|INVENTARIO|^EQUIPO$|^TEAM LEADER$|^TL$/;
+const DCORTO={L:'Lun',M:'Mar',R:'Mié',J:'Jue',V:'Vie',S:'Sáb',D:'Dom'};
+const diasTxt=t=>{const d=String(t||'').toUpperCase().replace(/[^LMRJVSD]/g,'').split('').map(x=>DCORTO[x]);return d.length<2?d.join(''):d.slice(0,-1).join(', ')+' y '+d[d.length-1]};
+const kv=f=>{f=f.filter(x=>x&&x[1]!==''&&x[1]!=null);return f.length?'<dl class="kv">'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>':''};
+function datosCliente(c){/* lo que se sabe del cliente, de todas las bases */
+  const b=M.B[c]||[],ls=M.listas.filter(l=>l.by[c]).sort((x,y)=>(y.id===MF.vista)-(x.id===MF.vista)),it0=ls.length?ls[0].by[c]:null;
+  const n=(it0&&it0.n)||b[1]||'',sp=b[2]||(it0&&it0.sp)||'',dia=b[3]||(it0&&it0.d)||'';
+  let prop='';for(const l of ls){const k=l.cols.findIndex(x=>/^(CLIENTE|PROPIETARIO)$/.test(norm(x)));const v=k>=0&&l.by[c].x[k];if(v&&norm(v)!==norm(n)){prop=v;break}}
+  return{b,ls,n,sp,dia,prop}}
 function popCliente(c){
-  const b=M.B[c],v=D&&D.byCode[c],pt=punto(c),ls=M.listas.filter(l=>l.by[c]).sort((x,y)=>(y.id===MF.vista)-(x.id===MF.vista)),it0=ls.length?ls[0].by[c]:null;
-  const n=(it0&&it0.n)||(b&&b[1])||'',sp=(b&&b[2])||(it0&&it0.sp)||'',dia=(b&&b[3])||(it0&&it0.d)||'';
-  let h='<div class="pop"><span class="mono">'+esc(c)+' · '+esc(sp)+'</span><br><b>'+esc(n)+'</b><br><span class="mut">'+esc(nomBdr(sp)+(dia?' · visita '+(DIAN[dia]||dia):'')+(b&&b[4]===0.5?' (quincenal)':b&&b[4]===1?' (semanal)':''))+'</span>'+(VER_TIER&&M.tiers&&M.tiers[c]?' <span class="tier">'+esc(M.tiers[c])+'</span>':'')
-    +(b&&b[5]?'<br>'+esc(b[5]):'')+(b&&b[6]?'<br><span class="mut">'+esc(b[6])+'</span>':'')+(b&&typeof b[7]==='number'?'<br>'+fmtN(b[7])+' cajas en 3 meses':'');
-  if(v)h+=v.map(s=>'<div class="hoy">Entrega '+esc(fCorta(S.cur))+': '+esc(s.r)+' · parada '+s.k+' · '+hm(s.a)+'–'+hm(s.s)+'</div>').join('');
-  for(const l of ls){const it=l.by[c],vv=l.visitas[c];
-    const fl=l.cols.map((k,i)=>it.x[i]?[k,it.x[i]]:null).filter(Boolean),dl=f=>'<dl>'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
+  const {b,ls,n,sp,dia,prop}=datosCliente(c),v=D&&D.byCode[c],pt=punto(c),eqs=(M.equipos||{})[c]||[],vol=typeof b[7]==='number'?b[7]:null,frec=b[4];
+  const lm=ls.find(l=>l.id==='mora'),im=lm&&lm.by[c];
+  // etiquetas de un vistazo
+  const chips=[v?'<span class="etq hoy">Entrega '+esc(fCorta(S.cur))+'</span>':'']
+    .concat(ls.map(l=>l.id==='mora'?'<span class="etq'+(enAlerta(im)?' mal':' med')+'">Mora '+im.dm+' días</span>':'<span class="etq lst" style="--c:'+(LCOL[l.id]||'#555')+'">'+esc(SIGLA[l.id]?SIGLA[l.id]+' · ':'')+esc(l.nombre.replace(/ con equipo frío$/,''))+'</span>'))
+    .concat(vol===0?['<span class="etq mal">Sin compra en 3 meses</span>']:[]).concat(pt.dud?['<span class="etq med">Ubicación dudosa</span>']:[]).join('');
+  let h='<div class="pop"><span class="mono">'+esc(c)+' · '+esc(sp)+'</span><br><b>'+esc(n)+'</b>'+(prop?'<div class="mut">'+esc(prop)+'</div>':'')+(chips?'<div class="chips">'+chips+'</div>':'');
+  // visita y datos de la base
+  h+=kv([['BDR',esc(nomBdr(sp)||sp)],['Visita',esc((DIAN[dia]||dia)+(frec===0.5?' · quincenal':frec===1?' · semanal':frec===0.25?' · mensual':''))],['Despacho gratis',esc(diasTxt(b[8]))],
+    ['Subcanal',esc(b[5]||'')],VER_TIER&&M.tiers&&M.tiers[c]?['Tier',esc(M.tiers[c])]:null,['Dirección',esc(b[6]||'')]]);
+  // volumen
+  if(vol!=null&&vol>0){const vis3=frec>0?13*frec:null,drop=typeof b[11]==='number'?b[11]:vis3?vol/vis3:null,be=typeof b[9]==='number'?b[9]:null,na=typeof b[10]==='number'?b[10]:null;
+    h+='<h4>Volumen · últimos 3 meses</h4><div class="vol"><div><b>'+fmtN(Math.round(vol))+'</b><span>cajas</span></div><div><b>'+fmtN(Math.round(vol/3))+'</b><span>cajas al mes</span></div>'
+      +(drop!=null?'<div><b>'+(typeof b[11]==='number'?'':'≈')+fmtN(drop<10?Math.round(drop*10)/10:Math.round(drop),drop<10?1:0)+'</b><span>'+(typeof b[11]==='number'?'drop size':'cajas por visita')+'</span></div>':'')+'</div>';
+    if(be!=null&&na!=null&&be+na>0)h+='<div class="bn"><i style="width:'+(be/(be+na)*100).toFixed(1)+'%"></i><i></i></div><div class="bnl"><span>Beer '+fmtN(Math.round(be))+'</span><span>Nabs '+fmtN(Math.round(na))+'</span></div>'}
+  // equipo de frío
+  if(eqs.length)h+='<h4>Equipo de frío'+(eqs.length>1?' · '+eqs.length:'')+'</h4><ul class="eqs">'+eqs.map(e=>'<li><b>'+esc(e[1]||'Equipo')+'</b>'+esc([e[0],e[2]?e[2]+' puerta'+(e[2]==='1'?'':'s'):''].filter(Boolean).map(x=>' · '+x).join(''))+(e[3]?'<span class="mut"> · Serie '+esc(e[3])+'</span>':'')+'</li>').join('')+'</ul>';
+  // entrega de hoy
+  if(v)h+=v.map(st=>{const rt=D.rti[st.r],t=rt&&rt.t?waNum(rt.t):'';return'<div class="hoy"><b>Entrega '+esc(fCorta(S.cur))+'</b> · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+'–'+hm(st.s)+(st.cj?' · '+fmtN(st.cj)+' cj':'')
+    +(rt?'<div class="rtil"><span>RTI '+esc(rt.n)+'</span>'+(t?'<span><a class="btn sm" href="tel:+'+t+'">Llamar</a><a class="btn wa sm" href="https://wa.me/'+t+'" target="_blank" rel="noopener">WhatsApp</a></span>':'')+'</div>':'')+'</div>'}).join('');
+  // listas de seguimiento (Cero compra, ICE, Mora…)
+  for(const l of ls){const it=l.by[c];
+    const fl=l.cols.map((k,i)=>it.x[i]&&!(prop&&it.x[i]===prop)&&!(eqs.length&&EQCOL.test(norm(k)))?[k,it.x[i]]:null).filter(Boolean),dl=f=>'<dl>'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
     h+='<div class="seg'+(l.id==='mora'&&enAlerta(it)?' al':'')+'"><b style="font-size:14px">'+esc(l.nombre)+'</b> <span class="mut">'+esc(l.id==='mora'?fCorte(l):fPer(l.periodo))+'</span>'+(l.id==='mora'&&enAlerta(it)?' <span class="alerta">Más de '+MF.umbral+' días</span>':'')+dl(fl.slice(0,4))+(fl.length>4?'<details><summary>Ver '+(fl.length-4)+' datos más</summary>'+dl(fl.slice(4))+'</details>':'')
       +'<div class="acc">'+botonVisita(l,c,true)+'</div></div>'}
+  // otras columnas de la base
+  const ex=b[12]&&typeof b[12]==='object'?Object.entries(b[12]):[];
+  if(ex.length)h+='<details class="mas"><summary>Más datos de la base ('+ex.length+')</summary>'+kv(ex.map(([k,v])=>[k,esc(typeof v==='number'?fmtN(v,v%1?2:0):v)]))+'</details>';
   if(pt.dud)h+='<p class="dud">La ubicación registrada está fuera de la zona: «Cómo llegar» busca por nombre y dirección.</p>';
-  return h+'<div class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b&&b[6]))+'<a class="btn sm" href="#cliente-'+esc(c)+'">Ficha</a></div></div>';
+  return h+'<div class="acc">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b[6]))+'<button class="btn sm" type="button" data-act="mcopia" data-c="'+esc(c)+'">Copiar</button><a class="btn sm" href="#cliente-'+esc(c)+'">Ficha</a></div></div>';
 }
+function textoCliente(c){const {b,n,sp,dia,prop}=datosCliente(c),pt=punto(c),eqs=(M.equipos||{})[c]||[];
+  return['*'+n+'* ('+c+')',prop,sp+(nomBdr(sp)?' · '+nomBdr(sp):'')+(dia?' · visita '+(DIAN[dia]||dia):''),b[8]?'Despacho gratis: '+diasTxt(b[8]):'',b[5],b[6],
+    typeof b[7]==='number'?fmtN(Math.round(b[7]))+' cajas en 3 meses':'',eqs.length?'Equipo: '+eqs.map(e=>[e[1],e[2]?e[2]+' pta':''].filter(Boolean).join(' ')).join(', '):'',
+    pt.p&&!pt.dud?'https://www.google.com/maps/search/?api=1&query='+pt.p[0]+','+pt.p[1]:''].filter(Boolean).join('\n')}
 function encuadrar(){const c=mapaL&&mapaL.getContainer();if(!c||!c.offsetWidth||!c.offsetHeight)return;try{mapaL.invalidateSize();if(ultB&&ultB.isValid())mapaL.fitBounds(ultB,{padding:[40,40],maxZoom:15})}catch(e){}}
 function casco(pts){/* polígono convexo (cadena monótona) */
   const p=pts.map(q=>[q[1],q[0]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(p.length<3)return null;
@@ -1039,6 +1104,7 @@ document.addEventListener('click',async e=>{
   if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
   if(a==='imgsab')abrirImagen(b.dataset.sp);
   if(a==='msolo'){const sp=b.dataset.sp;MF.sps=MF.sps.length===1&&MF.sps[0]===sp?[]:[sp];mapaL.closePopup();guardarMF();renderMapa()}
+  if(a==='mcopia'){copiar(textoCliente(b.dataset.c),b)}
   if(a==='mumbral'){MF.umbral=+b.dataset.n;guardarMF();renderMapa()}
   if(a==='copymora'){const l=M.listas.find(x=>x.id==='mora'),its=E.map(e=>l.by[e.c]).filter(Boolean),g={};for(const it of its)(g[it.sp]||(g[it.sp]=[])).push(it);
     const t='*Clientes en mora'+(MF.alerta?' con más de '+MF.umbral+' días':'')+(l.corte?' · corte '+fCorta(l.corte):'')+'*\n'+fmtN(its.length)+' clientes · '+fmtD(its.reduce((a,it)=>a+(it.m||0),0))+'\n'

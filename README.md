@@ -62,3 +62,6 @@ python tests/test_app.py            # pruebas (TEST_DATABASE_URL=postgresql://�
 ```
 
 Si un archivo con ruta de venta no trae todas las columnas de BASE_CH (por ejemplo el de coordenadas, sin subcanal, dirección ni cajas), la app conserva esos datos de la base guardada en vez de borrarlos.
+
+**Tarjeta del cliente en el mapa.** Junta lo que hay de ese cliente en todas las bases: BDR, día y frecuencia de visita, días de despacho gratis, subcanal, dirección, volumen de los últimos 3 meses (total, al mes y cajas por visita estimadas = cajas 3M ÷ visitas en 13 semanas; si la base trae una columna `DROP SIZE`, se usa esa), Beer/Nabs, equipo de frío, entrega del día con su RTI (llamar o WhatsApp), Cero compra / ICE / Mora y botón para copiar los datos. Cualquier otra columna de BASE_CH que no conozca la app (por ejemplo un tipo de cooler) aparece en «Más datos de la base».
+**Equipos de frío.** Se leen de cualquier Excel con código de cliente y `Denominación`/`Modelo` o `N° de Serie` (la lista Cero compra ya los trae). Una base de equipos completa (1,000+ filas) reemplaza a la anterior; una lista corta solo actualiza a sus clientes.
