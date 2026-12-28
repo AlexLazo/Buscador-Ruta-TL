@@ -240,7 +240,7 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .mficha .fx{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
 .mficha .pop{padding-right:30px}.mficha .pop .linea{margin-top:4px;color:var(--muted);font-size:14px}
 .mficha .pop .vol{margin-top:10px}.mficha .pop .hoyc{margin-top:8px;font-size:13.5px;color:var(--gold);font-weight:600}
-.mwrap.ficha-abierta .mbot{display:none}
+.mwrap.ficha-abierta .mbot{display:none}.mficha .falta{margin:8px 0 0;font-size:13px;color:#e8a33d;font-weight:600}
 @media (min-width:700px){.mficha{left:auto;width:400px}}
 .mbot{position:absolute;right:12px;bottom:22px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:end}
 .mbot .btn{box-shadow:0 4px 14px rgba(0,0,0,.25)}
@@ -478,7 +478,7 @@ function parseMaestro(rows,hi){
         cs=hcol(h,/^SUB ?CANAL$/,/CANAL/),c1=hcol(h,/^DIRECCION$/),c2=hcol(h,/^DIRECCION ?2$/),cv=hcol(h,/^CAJAS TOTALES 3M$/,/CAJAS.*3M/,/^TOTAL.*3M$/),geo=leerCoords(h,rows,hi),
         cfr=hcol(h,/^DIAS?[ _]*FREE/,/DESPACHO GRATIS/,/^DIAS? (DE )?DESPACHO/),cbe=hcol(h,/^BEER CAJAS/,/^CAJAS BEER/),cna=hcol(h,/^NABS CAJAS/,/^CAJAS NABS/),cdr=hcol(h,/DROP[ _]?SIZE/,/^DROP/);
   /* otras columnas (p. ej. tipo de cooler): se muestran tal cual en la tarjeta del cliente */
-  const usadas=new Set([cc,rc,cn,cd,cf,cs,c1,c2,cv,cfr,cbe,cna,cdr,colTier(h,body)]),fuera=/^(LOCALIDAD|TL|TEAM LEADER|BDR|BDR NVO|BDR NUEVO|LAT|LON|LNG|X|Y|COORDENADAS?)\b|_3M$|^(BEER|NABS|TOTAL)[ _]3M$/;
+  const usadas=new Set([cc,rc,cn,cd,cf,cs,c1,c2,cv,cfr,cbe,cna,cdr,colTier(h,body)]),fuera=/^(LOCALIDAD|TL|TEAM LEADER|BDR|BDR NVO|BDR NUEVO|X|Y|COORDENADAS?|UBICACION|GPS)$|^(LAT|LON|LNG)|_3M$|^(BEER|NABS|TOTAL)[ _]3M$/;
   const extra=h.map((x,k)=>k).filter(k=>h[k]&&!usadas.has(k)&&!fuera.test(h[k])&&new Set(body.map(r=>txt((r||[])[k])).filter(Boolean)).size>1).slice(0,10),eti=extra.map(k=>txt(rows[hi][k]).slice(0,40));
   const map={},clientes=[],coords={};let n=0,nc=0;
   for(let i=hi+1;i<rows.length;i++){const row=rows[i]||[];const c=ckey(g(row,cc)),r=txt(g(row,rc)).toUpperCase();if(!c||!/^SP/.test(r))continue;
@@ -897,6 +897,7 @@ function fichaHTML(c,mas){
     +(drop!=null?'<div><b>'+(typeof b[11]==='number'?'':'≈')+fmtN(drop<10?Math.round(drop*10)/10:Math.round(drop),drop<10?1:0)+'</b><span>'+(typeof b[11]==='number'?'drop size':'cajas/visita')+'</span></div>':'')+'</div>':'';
   if(!mas){/* resumen */
     h+='<div class="linea">'+esc([corto(sp)||nomBdr(sp),[DIAN[dia]||dia,fr].filter(Boolean).join(', '),b[5]].filter(Boolean).join(' · '))+'</div>'+tiles;
+    if(ADM&&vol==null&&!b[5])h+='<p class="falta">La base guardada no trae subcanal ni cajas'+(S.files&&S.files.clientes?' (se cargó de «'+esc(S.files.clientes.name)+'»)':'')+'. Sube BASE_CH en Cargar para ver la ficha completa.</p>';
     if(v)h+=v.map(st=>'<div class="hoyc">Entrega '+esc(fCorta(S.cur))+' · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+(st.cj?' · '+fmtN(st.cj)+' cj':'')+'</div>').join('');
     return h+'</div>'}
   /* todo */
@@ -1086,7 +1087,8 @@ function renderEquipo(){
 function renderCargar(){
   const p=D&&D.p,f=S.files;
   const c=(t,ok,sub)=>'<div class="est"><div class="t"><span>'+esc(t)+'</span><span class="pill '+(ok?'p-ok':'p-pen')+'">'+(ok?'Cargado':'Pendiente')+'</span></div><small>'+esc(sub)+'</small></div>';
-  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Base de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes':'BASE_CH: código, ruta SP, día de visita… Lo usan BDR y Mapa')+c('Coordenadas de clientes',!!f.coords,f.coords?f.coords.name+' · '+fmtN(f.coords.n)+' con ubicación':'Código de cliente + latitud + longitud. Lo usa el Mapa')+(VER_TIER?c('Tier de clientes',!!f.tiers,f.tiers?f.tiers.name+' · '+fmtN(f.tiers.n)+' clientes':'Código de cliente + columna Tier (puede venir en la base o aparte). Lo usa el Mapa'):'');
+  $('#estado').innerHTML=c('Planificación del día',!!p,p?p.file+' · '+fLarga(p.date):'Bitácora / Detalle (diario)')+c('RTIs de distribución',!!S.rtis.length,f.rti?f.rti.name+' · '+f.rti.n+' rutas':'BASE_RTIS_RUTAS_DISTRIBUCION')+c('BDR de ventas',!!S.bdr.length,f.bdr?f.bdr.name+' · '+f.bdr.n+' rutas':'BASE_BDR')+c('Base de clientes',!!f.maestro,f.maestro?f.maestro.name+' · '+fmtN(f.maestro.n)+' clientes'+(f.clientes&&f.clientes.name!==f.maestro.name?' · datos de la ficha: '+f.clientes.name:''):'BASE_CH: código, ruta SP, día de visita… Lo usan BDR y Mapa')
+    +c('Equipos de frío',!!f.equipos,f.equipos?f.equipos.name+' · '+fmtN(f.equipos.n)+' clientes con equipo':'Código de cliente + Denominación/Modelo o N° de serie. Lo usa la ficha del Mapa')+c('Coordenadas de clientes',!!f.coords,f.coords?f.coords.name+' · '+fmtN(f.coords.n)+' con ubicación':'Código de cliente + latitud + longitud. Lo usa el Mapa')+(VER_TIER?c('Tier de clientes',!!f.tiers,f.tiers?f.tiers.name+' · '+fmtN(f.tiers.n)+' clientes':'Código de cliente + columna Tier (puede venir en la base o aparte). Lo usa el Mapa'):'');
   $('#planes').innerHTML=S.fechas.length?'<h3 style="margin-bottom:8px">Planificaciones guardadas <span class="mut" style="font:500 14px var(--fb)">'+S.fechas.length+'</span></h3><ul class="ppl planes">'+S.fechas.slice(0,30).map(q=>'<li><span class="nm">'+esc(fLarga(q.fecha))+(q.fecha===S.cur?' · en uso':'')+'<span class="tl">'+esc(q.archivo)+' · '+q.rutas+' rutas · '+fmtN(q.visitas)+' visitas · '+esc(q.cargado)+'</span></span><span class="acc">'+(q.fecha!==S.cur?'<button class="btn sm" data-act="plan" data-d="'+esc(q.fecha)+'">Usar</button>':'')+'<button class="btn sm" data-act="delplan" data-d="'+esc(q.fecha)+'">Quitar</button></span></li>').join('')+'</ul>':'';
   const segs=Object.entries(S.files||{}).filter(([t])=>t.startsWith('seg:'));
   const fb=S.files||{};
