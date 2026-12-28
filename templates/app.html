@@ -240,7 +240,7 @@ textarea.manual{width:100%;min-height:140px;font:13px/1.4 var(--fm);border:1px s
 .mficha .fx{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
 .mficha .pop{padding-right:30px}.mficha .pop .linea{margin-top:4px;color:var(--muted);font-size:14px}
 .mficha .pop .vol{margin-top:10px}.mficha .pop .hoyc{margin-top:8px;font-size:13.5px;color:var(--gold);font-weight:600}
-.mwrap.ficha-abierta .mbot{display:none}.mficha .falta{margin:8px 0 0;font-size:13px;color:#e8a33d;font-weight:600}
+.mwrap.ficha-abierta .mbot{display:none}.fcli .pop b{font-size:20px}.fcli .pop .kv{font-size:15px}.fcli .acciones a.btn{color:var(--ink)}.mficha .falta{margin:8px 0 0;font-size:13px;color:#e8a33d;font-weight:600}
 @media (min-width:700px){.mficha{left:auto;width:400px}}
 .mbot{position:absolute;right:12px;bottom:22px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:end}
 .mbot .btn{box-shadow:0 4px 14px rgba(0,0,0,.25)}
@@ -627,7 +627,7 @@ function fichaCliente(code){
   const bdrHtml=rv?(b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<div class="per"><div><div class="rol">BDR</div><div class="nom">Ruta de venta '+esc(rv)+'</div><div class="nota">Esa ruta no está en la base de BDR cargada.</div></div></div>'):(S.files&&S.files.maestro?'<p class="nota">Este cliente no aparece en el maestro de clientes cargado.</p>':'<p class="nota">Para ver qué BDR atiende a este cliente, carga un maestro de clientes con código de cliente y ruta de venta (SP…).</p>');
   const otrosHtml='<div class="otros" data-c="'+esc(code)+'"></div>';
   const bdrX=rv?bdrHtml:'<div class="bdrx"></div>';
-  if(!visits.length)return'<div class="card vacio"><h2>'+esc(code)+' no tiene entrega en el plan del '+esc(fCorta(S.cur))+'</h2><p class="mut">Revisa el código o busca por el nombre del negocio.</p><div class="llegar" data-q=""></div>'+bdrX+otrosHtml+'</div>';
+  if(!visits.length)return'<div class="datoscli" data-c="'+esc(code)+'" data-plan="0"><p class="nota">Buscando el cliente '+esc(code)+'…</p></div>'+bdrX+otrosHtml;
   const out=[];
   if(visits.length>1)out.push('<p class="nota">Este cliente va en '+visits.length+' rutas en el plan del día.</p>');
   visits.forEach(s=>{
@@ -641,9 +641,19 @@ function fichaCliente(code){
     +'<div class="acciones"><a class="btn pri" href="#ruta-'+esc(s.r)+'">Ver roadmap de '+esc(s.r)+'</a><button class="btn" data-act="copy" data-k="'+esc(s.r+'|'+s.k)+'">Copiar resumen</button><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(resumen(s))+'">Compartir</a></div>'
     +'</article>');
   });
-  out.push(otrosHtml);
+  out.push('<div class="datoscli" data-c="'+esc(code)+'" data-plan="1"></div>',otrosHtml);
   return out.join('');
 }
+/* datos del cliente (los mismos de la ficha del mapa) dentro de Buscar */
+async function llenarDatosCliente(){
+  const box=document.querySelector('.datoscli');if(!box)return;const code=box.dataset.c,enPlan=box.dataset.plan==='1';
+  try{if(!M){M=await api('/api/mapa');prepMapa()}}catch(e){if(!enPlan)box.innerHTML='<div class="card vacio"><h2>Sin entrega en el plan del '+esc(fCorta(S.cur))+'</h2><p class="mut">No se pudieron cargar los datos del cliente.</p></div>';return}
+  if(!box.isConnected)return;
+  const conocido=M.B[code]||M.listas.some(l=>l.by[code]);
+  if(!conocido){if(!enPlan)box.innerHTML='<div class="card vacio"><h2>No encontré el cliente '+esc(code)+'</h2><p class="mut">No está en la base de clientes ni en el plan del '+esc(fCorta(S.cur))+'. Revisa el código o busca por el nombre del negocio.</p></div>';else box.innerHTML='';return}
+  const {b,n}=datosCliente(code),pt=punto(code);
+  box.innerHTML='<article class="card fcli">'+(enPlan?'<h3 style="margin:0 0 4px">Datos del cliente</h3>':'')+fichaHTML(code,true,'buscar')
+    +(enPlan?'':'<p class="nota" style="margin-top:10px">Sin entrega en el plan del '+esc(fCorta(S.cur))+'.</p><div class="acciones" style="margin-top:8px">'+botonesLlegar(pt.dud?null:pt.p,consulta(n,b[6]))+(pt.p&&!pt.dud?'<a class="btn" href="#mapa" data-act="vermapa" data-c="'+esc(code)+'">Ver en el mapa</a>':'')+'</div>')+'</article>'}
 const hist={};
 async function llenarOtros(){
   const box=document.querySelector('.otros');if(!box)return;const code=box.dataset.c;
@@ -653,7 +663,8 @@ async function llenarOtros(){
     const rv=hist[code].ruta_venta,bx=document.querySelector('.bdrx'),vi=hist[code].visita,ub=hist[code].ubic;
     const sg=(hist[code].seguimientos||[]).map(x=>esc(x.nombre)+(x.m!=null?' '+fmtD(x.m)+' · '+x.dm+' días':'')+' ('+esc(x.corte?'corte '+fCorta(x.corte):fPer(x.periodo))+') · '+(x.visitado?'visitado ✓':'pendiente de visita')).join(' · ');
     const cli=hist[code].cliente;
-    document.querySelectorAll('.llegar').forEach(el=>{const q=el.dataset.q||(cli?consulta(cli.n,cli.dir):'');if(!q&&!ub&&!sg&&!vi)return;el.innerHTML=(!el.dataset.q&&cli?'<p style="margin-top:4px"><b>'+esc(cli.n)+'</b><br><span class="mut">'+esc(cli.dir||'')+'</span></p>':'')+(sg?'<p class="nota" style="margin-top:6px;color:var(--gold);font-weight:600">Seguimiento: '+sg+'</p>':'')+(vi&&vi[0]?'<p class="nota" style="margin-top:6px">Visita del BDR: '+esc(DIAN[vi[0]]||vi[0])+(vi[1]===0.5?' · quincenal':vi[1]===1?' · semanal':'')+(vi[2]?' · '+esc(vi[2]):'')+(VER_TIER&&hist[code].tier?' · <span class="tier">'+esc(hist[code].tier)+'</span>':'')+'</p>':VER_TIER&&hist[code].tier?'<p class="nota" style="margin-top:6px"><span class="tier">'+esc(hist[code].tier)+'</span></p>':'')+(q||ub?'<div class="acciones" style="margin-top:8px">'+botonesLlegar(ub||null,q)+'</div>':'')});
+    const hayDatos=!!document.querySelector('.datoscli');
+    document.querySelectorAll('.llegar').forEach(el=>{const q=el.dataset.q||(cli?consulta(cli.n,cli.dir):'');if(!q&&!ub&&!sg&&!vi)return;if(hayDatos){el.innerHTML=q||ub?'<div class="acciones" style="margin-top:8px">'+botonesLlegar(ub||null,q)+'</div>':'';return}el.innerHTML=(!el.dataset.q&&cli?'<p style="margin-top:4px"><b>'+esc(cli.n)+'</b><br><span class="mut">'+esc(cli.dir||'')+'</span></p>':'')+(sg?'<p class="nota" style="margin-top:6px;color:var(--gold);font-weight:600">Seguimiento: '+sg+'</p>':'')+(vi&&vi[0]?'<p class="nota" style="margin-top:6px">Visita del BDR: '+esc(DIAN[vi[0]]||vi[0])+(vi[1]===0.5?' · quincenal':vi[1]===1?' · semanal':'')+(vi[2]?' · '+esc(vi[2]):'')+(VER_TIER&&hist[code].tier?' · <span class="tier">'+esc(hist[code].tier)+'</span>':'')+'</p>':VER_TIER&&hist[code].tier?'<p class="nota" style="margin-top:6px"><span class="tier">'+esc(hist[code].tier)+'</span></p>':'')+(q||ub?'<div class="acciones" style="margin-top:8px">'+botonesLlegar(ub||null,q)+'</div>':'')});
     if(bx&&rv){const b=D&&D.bdr[rv];bx.innerHTML=b?persona('BDR · ruta de venta '+rv,b,b.tm?'TL '+b.tm:''):'<p class="nota">Ruta de venta '+esc(rv)+'</p>'}
     const v=hist[code].visitas.filter(x=>x.fecha!==S.cur);
     box.innerHTML=v.length?'<p class="nota" style="margin-bottom:6px">Historial en otras planificaciones:</p><div class="chips">'+v.slice(0,20).map(x=>'<button class="chip" data-act="plan" data-d="'+esc(x.fecha)+'" data-c="'+esc(code)+'">'+esc(fCorta(x.fecha))+' · <b>'+esc(x.ruta)+'</b><span class="mut">parada '+x.k+' · '+hm(x.a)+'</span></button>').join('')+'</div>':'';
@@ -682,11 +693,11 @@ function renderBuscar(){
   const res=$('#res');if(!D){res.innerHTML=sinDatos();return}
   const raw=$('#q').value.trim(),q=norm(raw),qc=ckey(raw.replace(/\s/g,''));
   if(!q){res.innerHTML='<div class="sec"><h2>Rutas del '+esc(fCorta(S.cur))+'</h2><a href="#rutas">Ver detalle</a></div><div class="chips">'+D.routes.map(r=>{const rt=D.rti[r.r],av=avance(r.r);return'<a class="chip" href="#ruta-'+esc(r.r)+'"><b>'+esc(r.r)+'</b><span class="mut">'+esc(rt?rt.n.split(' ')[0]:'')+' · '+r.n+' cl'+(av?' · '+av.done+'/'+av.tot:'')+'</span></a>'}).join('')+'</div>';return}
-  if(/^\d+$/.test(qc)&&(D.byCode[qc]||S.maestro[qc]||(view==='cliente'&&arg===qc))){res.innerHTML=fichaCliente(qc);llenarOtros();return}
+  if(/^\d+$/.test(qc)&&(D.byCode[qc]||S.maestro[qc]||(view==='cliente'&&arg===qc))){res.innerHTML=fichaCliente(qc);llenarOtros();llenarDatosCliente();return}
   const seen=new Set(),hits=[];
   for(const r in D.byRoute)for(const s of D.byRoute[r]){if(s.L||seen.has(s.c+s.r))continue;if(s.c.startsWith(qc&&/^\d+$/.test(qc)?qc:'\u0000')||norm(s.n).includes(q)||norm(s.ci).includes(q)){seen.add(s.c+s.r);hits.push(s)}}
   hits.sort((a,b)=>a.n.localeCompare(b.n,'es'));
-  if(!hits.length){if(/^\d+$/.test(qc)){res.innerHTML=fichaCliente(qc);llenarOtros();return}res.innerHTML='<div class="card vacio"><h2>Sin resultados</h2><p class="mut">No hay clientes con «'+esc(raw)+'» en el plan del '+esc(fCorta(S.cur))+'.</p></div>';return}
+  if(!hits.length){if(/^\d+$/.test(qc)){res.innerHTML=fichaCliente(qc);llenarOtros();llenarDatosCliente();return}res.innerHTML='<div class="card vacio"><h2>Sin resultados</h2><p class="mut">No hay clientes con «'+esc(raw)+'» en el plan del '+esc(fCorta(S.cur))+'.</p></div>';return}
   res.innerHTML='<p class="nota">'+hits.length+' resultado'+(hits.length>1?'s':'')+(hits.length>60?' · se muestran 60':'')+'</p><ul class="lista">'+hits.slice(0,60).map(s=>'<li><a href="#cliente-'+esc(s.c)+'"><span><span class="cd">'+esc(s.c)+'</span> · <b>'+esc(s.n)+'</b></span><span class="r">'+esc(s.r)+' · '+s.k+'</span><span class="sub">'+esc(s.ci)+' · '+hm(s.a)+' · '+fmtN(s.cj)+' cajas</span></a></li>').join('')+'</ul>';
 }
 function renderRutas(){
@@ -878,12 +889,14 @@ const EQCOL=/DIVISION|SERIE|PUERTAS|DENOMINACION|INVENTARIO|^EQUIPO$|^TEAM LEADE
 const DCORTO={L:'Lun',M:'Mar',R:'Mié',J:'Jue',V:'Vie',S:'Sáb',D:'Dom'};
 const diasTxt=t=>{const d=String(t||'').toUpperCase().replace(/[^LMRJVSD]/g,'').split('').map(x=>DCORTO[x]);return d.length<2?d.join(''):d.slice(0,-1).join(', ')+' y '+d[d.length-1]};
 const kv=f=>{f=f.filter(x=>x&&x[1]!==''&&x[1]!=null);return f.length?'<dl class="kv">'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+v+'</dd>').join('')+'</dl>':''};
-function datosCliente(c){/* lo que se sabe del cliente, de todas las bases */
-  const b=M.B[c]||[],ls=M.listas.filter(l=>l.by[c]).sort((x,y)=>(y.id===MF.vista)-(x.id===MF.vista)),it0=ls.length?ls[0].by[c]:null;
+function datosCliente(c){/* lo que se sabe del cliente, de todas las bases (y del plan del día si la base no lo trae) */
+  const st=D&&D.byCode[c]&&D.byCode[c][0],b0=M.B[c]||[],b=b0.slice();
+  if(st){if(!b[1])b[1]=st.n;if(!b[6]&&(st.d||st.ci))b[6]=[st.d&&st.d!=='-'?st.d:'',st.ci].filter(Boolean).join(' · ')}
+  const ls=M.listas.filter(l=>l.by[c]).sort((x,y)=>(y.id===MF.vista)-(x.id===MF.vista)),it0=ls.length?ls[0].by[c]:null;
   const n=(it0&&it0.n)||b[1]||'',sp=b[2]||(it0&&it0.sp)||'',dia=b[3]||(it0&&it0.d)||'';
   let prop='';for(const l of ls){const k=l.cols.findIndex(x=>/^(CLIENTE|PROPIETARIO)$/.test(norm(x)));const v=k>=0&&l.by[c].x[k];if(v&&norm(v)!==norm(n)){prop=v;break}}
   return{b,ls,n,sp,dia,prop}}
-function fichaHTML(c,mas){
+function fichaHTML(c,mas,donde){
   const {b,ls,n,sp,dia,prop}=datosCliente(c),v=D&&D.byCode[c],pt=punto(c),eqs=(M.equipos||{})[c]||[],vol=typeof b[7]==='number'?b[7]:null,frec=b[4];
   const lm=ls.find(l=>l.id==='mora'),im=lm&&lm.by[c],lv=MF.vista!=='todos'&&ls.find(l=>l.id===MF.vista);
   const fr=frec===0.5?'quincenal':frec===1?'semanal':frec===0.25?'mensual':'';
@@ -897,7 +910,7 @@ function fichaHTML(c,mas){
     +(drop!=null?'<div><b>'+(typeof b[11]==='number'?'':'≈')+fmtN(drop<10?Math.round(drop*10)/10:Math.round(drop),drop<10?1:0)+'</b><span>'+(typeof b[11]==='number'?'drop size':'cajas/visita')+'</span></div>':'')+'</div>':'';
   if(!mas){/* resumen */
     h+='<div class="linea">'+esc([corto(sp)||nomBdr(sp),[DIAN[dia]||dia,fr].filter(Boolean).join(', '),b[5]].filter(Boolean).join(' · '))+'</div>'+tiles;
-    if(ADM&&vol==null&&!b[5])h+='<p class="falta">La base guardada no trae subcanal ni cajas'+(S.files&&S.files.clientes?' (se cargó de «'+esc(S.files.clientes.name)+'»)':'')+'. Sube BASE_CH en Cargar para ver la ficha completa.</p>';
+    if(ADM&&vol==null&&!b[5]&&!(v&&v.length))h+='<p class="falta">La base guardada no trae subcanal ni cajas'+(S.files&&S.files.clientes?' (se cargó de «'+esc(S.files.clientes.name)+'»)':'')+'. Sube BASE_CH en Cargar para ver la ficha completa.</p>';
     if(v)h+=v.map(st=>'<div class="hoyc">Entrega '+esc(fCorta(S.cur))+' · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+(st.cj?' · '+fmtN(st.cj)+' cj':'')+'</div>').join('');
     return h+'</div>'}
   /* todo */
@@ -906,7 +919,8 @@ function fichaHTML(c,mas){
   if(tiles){h+='<h4>Volumen · últimos 3 meses</h4>'+tiles;const be=typeof b[9]==='number'?b[9]:null,na=typeof b[10]==='number'?b[10]:null;
     if(be!=null&&na!=null&&be+na>0)h+='<div class="bn"><i style="width:'+(be/(be+na)*100).toFixed(1)+'%"></i><i></i></div><div class="bnl"><span>Beer '+fmtN(Math.round(be))+'</span><span>Nabs '+fmtN(Math.round(na))+'</span></div>'}
   if(eqs.length)h+='<h4>Equipo de frío'+(eqs.length>1?' · '+eqs.length:'')+'</h4><ul class="eqs">'+eqs.map(e=>'<li><b>'+esc(e[1]||'Equipo')+'</b>'+esc([e[0],e[2]?e[2]+' puerta'+(e[2]==='1'?'':'s'):''].filter(Boolean).map(x=>' · '+x).join(''))+(e[3]?'<span class="mut"> · Serie '+esc(e[3])+'</span>':'')+'</li>').join('')+'</ul>';
-  if(v)h+=v.map(st=>{const rt=D.rti[st.r],t=rt&&rt.t?waNum(rt.t):'';return'<div class="hoy"><b>Entrega '+esc(fCorta(S.cur))+'</b> · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+'–'+hm(st.s)+(st.cj?' · '+fmtN(st.cj)+' cj':'')
+  if(v&&donde!=='buscar')h+=v.map(st=>{const rt=D.rti[st.r],t=rt&&rt.t?waNum(rt.t):'';return'<div class="hoy"><b>Entrega '+esc(fCorta(S.cur))+'</b> · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+'–'+hm(st.s)+(st.cj?' · '+fmtN(st.cj)+' cj':'')
+    +(st.o||st.p?'<div class="rtil" style="font-weight:500">'+esc([st.o?'Orden '+st.o:'',ADM&&st.p?fmtN(st.p,0)+' kg':''].filter(Boolean).join(' · '))+'</div>':'')
     +(rt?'<div class="rtil"><span>RTI '+esc(rt.n)+'</span>'+(t?'<span><a class="btn sm" href="tel:+'+t+'">Llamar</a><a class="btn wa sm" href="https://wa.me/'+t+'" target="_blank" rel="noopener">WhatsApp</a></span>':'')+'</div>':'')+'</div>'}).join('');
   for(const l of ls){const it=l.by[c];
     const fl=l.cols.map((k,i)=>it.x[i]&&!(prop&&it.x[i]===prop)&&!(eqs.length&&EQCOL.test(norm(k)))?[k,it.x[i]]:null).filter(Boolean),dl=f=>'<dl>'+f.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
@@ -915,7 +929,7 @@ function fichaHTML(c,mas){
   const ex=b[12]&&typeof b[12]==='object'?Object.entries(b[12]):[];
   if(ex.length)h+='<h4>Más datos de la base</h4>'+kv(ex.map(([k,v])=>[k,esc(typeof v==='number'?fmtN(v,v%1?2:0):v)]));
   if(pt.dud)h+='<p class="dud">La ubicación registrada está fuera de la zona: «Cómo llegar» busca por nombre y dirección.</p>';
-  return h+'<div class="acc"><button class="btn sm" type="button" data-act="mcopia" data-c="'+esc(c)+'">Copiar datos</button><a class="btn sm" href="#cliente-'+esc(c)+'">Ficha completa</a></div></div>'}
+  return h+'<div class="acc"><button class="btn sm" type="button" data-act="mcopia" data-c="'+esc(c)+'">Copiar datos</button>'+(donde==='buscar'?'':'<a class="btn sm" href="#cliente-'+esc(c)+'">Abrir en Buscar</a>')+'</div></div>'}
 /* Ficha fija abajo del mapa (como en Google Maps): resumen y «Ver más» */
 const FI={c:null,mas:false,sel:null};
 function pintarFicha(){if(!FI.c)return;const c=FI.c,el=$('#mFicha'),{b,ls,n}=datosCliente(c),pt=punto(c),lv=MF.vista!=='todos'&&ls.find(l=>l.id===MF.vista);
@@ -1135,6 +1149,7 @@ document.addEventListener('click',async e=>{
   if(a==='copysab')copiar(sabanaText(b.dataset.sp),b);
   if(a==='imgsab')abrirImagen(b.dataset.sp);
   if(a==='msolo'){const sp=b.dataset.sp;MF.sps=MF.sps.length===1&&MF.sps[0]===sp?[]:[sp];mapaL.closePopup();guardarMF();renderMapa()}
+  if(a==='vermapa'){e.preventDefault();const c=b.dataset.c;MF.vista='todos';guardarMF();location.hash='mapa';setTimeout(()=>{if(marcas[c])verEnMapa(c)},900)}
   if(a==='fmas'){FI.mas=!FI.mas;pintarFicha();$('#mFicha .fcuerpo').scrollTop=0;requestAnimationFrame(sobreFicha)}
   if(a==='fcerrar')cerrarFicha();
   if(a==='mcopia'){copiar(textoCliente(b.dataset.c),b)}
