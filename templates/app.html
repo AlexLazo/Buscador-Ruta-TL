@@ -946,6 +946,7 @@ function fichaHTML(c,mas,donde){
   if(eqs.length)h+='<h4>Equipo de frío'+(eqs.length>1?' · '+eqs.length:'')+'</h4><ul class="eqs">'+eqs.map(e=>'<li><b>'+esc(e[1]||'Equipo')+'</b>'+esc([e[0],e[2]?e[2]+' puerta'+(e[2]==='1'?'':'s'):'',e[5]?'capacidad '+fmtN(e[5])+' cj':''].filter(Boolean).map(x=>' · '+x).join(''))
     +(e[8]?'<div class="eqm"><span class="est" style="--c:'+EST_C[e[8]]+'">'+EST_T[e[8]]+'</span>'+(e[6]!=null?' Este mes <b>'+fmtN(e[7]||0)+'</b> cajas · cuota '+fmtN(e[6]):'')+'</div>':'')
     +(e[3]?'<div class="mut" style="font-size:12px">Serie '+esc(e[3])+(e[4]?' · Inventario '+esc(e[4]):'')+'</div>':'')+'</li>').join('')+'</ul>';
+  else if(hayEqf())h+='<h4>Equipo de frío</h4><p class="mut" style="margin:0;font-size:13.5px">No tiene equipo frío en la base EQF.</p>';
   if(v&&donde!=='buscar')h+=v.map(st=>{const rt=D.rti[st.r],t=rt&&rt.t?waNum(rt.t):'';return'<div class="hoy"><b>Entrega '+esc(fCorta(S.cur))+'</b> · '+esc(st.r)+' · parada '+st.k+' · '+hm(st.a)+'–'+hm(st.s)+(st.cj?' · '+fmtN(st.cj)+' cj':'')
     +(st.o||st.p?'<div class="rtil" style="font-weight:500">'+esc([st.o?'Orden '+st.o:'',ADM&&st.p?fmtN(st.p,0)+' kg':''].filter(Boolean).join(' · '))+'</div>':'')
     +(rt?'<div class="rtil"><span>RTI '+esc(rt.n)+'</span>'+(t?'<span><a class="btn sm" href="tel:+'+t+'">Llamar</a><a class="btn wa sm" href="https://wa.me/'+t+'" target="_blank" rel="noopener">WhatsApp</a></span>':'')+'</div>':'')+'</div>'}).join('');
