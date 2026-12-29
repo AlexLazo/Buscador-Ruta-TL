@@ -404,6 +404,27 @@ def create_app(config=None):
         session.clear()
         return redirect(url_for("entrar"))
 
+    @app.get("/sw.js")
+    def sw():
+        """Service worker: deja la app lista para usarse sin señal (lo último que se vio con señal)."""
+        with open(os.path.join(app.static_folder, "sw.js"), encoding="utf-8") as f:
+            js = f.read().replace("__VERSION__", (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "local")[:7])
+        r = app.response_class(js, mimetype="application/javascript")
+        r.headers["Cache-Control"] = "no-cache"
+        r.headers["Content-Security-Policy"] = ("default-src 'self'; connect-src 'self' https://tile.openstreetmap.org "
+                                                "https://fonts.googleapis.com https://fonts.gstatic.com")
+        return r
+
+    @app.get("/manifest.webmanifest")
+    def manifiesto():
+        r = jsonify(name="Seguimiento de clientes · Chalatenango", short_name="Seguimiento", start_url="/", scope="/",
+                    display="standalone", background_color="#141311", theme_color="#141311", lang="es",
+                    icons=[{"src": "/static/icono-192.png", "sizes": "192x192", "type": "image/png"},
+                           {"src": "/static/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}])
+        r.mimetype = "application/manifest+json"
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
     @app.get("/")
     @requiere()
     def inicio():
@@ -633,6 +654,14 @@ def create_app(config=None):
         cuando = None
         if d.get("hecho"):
             cuando = ahora()
+            dicho = str(d.get("cuando") or "")          # visita marcada sin señal: se respeta la hora del teléfono (hasta 7 días atrás)
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", dicho):
+                try:
+                    dif = datetime.strptime(dicho, "%Y-%m-%d %H:%M").replace(tzinfo=TZ) - datetime.now(TZ)
+                    if timedelta(days=-7) <= dif <= timedelta(minutes=10):
+                        cuando = dicho
+                except ValueError:
+                    pass
             cn.q("INSERT INTO seg_visitas (lista, periodo, codigo, cuando, rol, quien) VALUES (?, ?, ?, ?, ?, ?)",
                  (lista, periodo, codigo, cuando, g.rol, g.quien))
         cn.commit()

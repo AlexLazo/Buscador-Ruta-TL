@@ -43,6 +43,12 @@ def probar(url):
     a = preparar(url)
     c = a.test_client()
     assert c.get("/salud").get_json()["ok"]
+    # Para usar la app sin señal: service worker y manifiesto, sin iniciar sesión
+    sw = c.get("/sw.js")
+    assert sw.status_code == 200 and sw.mimetype == "application/javascript" and "__VERSION__" not in sw.get_data(as_text=True)
+    assert "tile.openstreetmap.org" in sw.headers["Content-Security-Policy"] and sw.headers["Cache-Control"] == "no-cache"
+    mf = c.get("/manifest.webmanifest")
+    assert mf.status_code == 200 and mf.get_json()["start_url"] == "/" and c.get("/static/icono-512.png").status_code == 200
     assert c.get("/").status_code == 302                      # sin sesión
     assert c.get("/api/datos").status_code == 401
     modulo.FALLOS.clear()
@@ -170,6 +176,13 @@ def probar(url):
     sm = [x for x in c.get("/api/cliente/14409725").get_json()["seguimientos"] if x["nombre"] == "Mora"][0]
     assert sm["m"] == 79.15 and sm["dm"] == 13 and sm["corte"] == "2026-12-21"
     assert c.post("/api/visitas", headers=H, json={"lista": "mora", "codigo": "14409725", "hecho": True}).get_json()["ok"]
+    # Visita marcada sin señal: llega después con la hora del teléfono (si es de los últimos 7 días)
+    from datetime import datetime, timedelta
+    from app import TZ
+    hace = (datetime.now(TZ) - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M")
+    assert c.post("/api/visitas", headers=H, json={"lista": "mora", "codigo": "14409725", "hecho": True, "cuando": hace}).get_json()["cuando"] == hace
+    viejo = (datetime.now(TZ) - timedelta(days=30)).strftime("%Y-%m-%d %H:%M")
+    assert c.post("/api/visitas", headers=H, json={"lista": "mora", "codigo": "14409725", "hecho": True, "cuando": viejo}).get_json()["cuando"] != viejo
     assert c2.post("/api/seguimientos/mora/quitar", headers=H).get_json()["ok"]
     r = c.post("/api/visitas", headers=H, json={"lista": "cero-compra", "codigo": "14409725", "hecho": True})
     assert r.status_code == 403 and "solo el TL" in r.get_json()["error"]
