@@ -134,6 +134,11 @@ def probar(url):
     assert c.get("/api/mapa").get_json()["equipos"] == {"14409725": [["Nabs", "FROST192PV", "1", "2010102198", "5055321"]], "13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}
     c2.post("/api/cargar", headers=H, json={"equipos": {"name": "Equipos.xlsx", "completa": True, "map": {"13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}}})
     assert c.get("/api/mapa").get_json()["equipos"] == {"13158156": [["Beer", "V-19 HC", "2", "S1", ""]]}
+    # Base de Equipo frío con cuota, cajas del mes y estado; una lista corta después no la pisa
+    eqf = {"13158156": [["Beer", "FROST192PV", "1", "S9", "I9", 10, 10, 4, "N", "ANA PEREZ", "SP0170"]]}
+    c2.post("/api/cargar", headers=H, json={"equipos": {"name": "EQF.xlsx", "completa": True, "map": eqf}})
+    c2.post("/api/cargar", headers=H, json={"equipos": {"name": "0_COMPRA.xlsx", "map": {"13158156": [["Beer", "FROST192PV", "1", "S9", "I9"]], "14409725": [["Nabs", "V-252", "1", "S1", ""]]}}})
+    assert c.get("/api/mapa").get_json()["equipos"] == {**eqf, "14409725": [["Nabs", "V-252", "1", "S1", ""]]}
     c2.post("/api/cargar", headers=H, json={"clientes": {"name": "BASE_CH.xlsx", "list": [["14409725", "SUPER TIENDA BETANIA", "SP0170", "L", 1, "TIENDA", "Calle", 12.5]]}})
 
     # Listas de seguimiento del mes y visitas (el equipo también marca)

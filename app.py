@@ -532,7 +532,9 @@ def create_app(config=None):
                 limpio_eq = {}
                 for c, lst in valor.items():
                     if CODIGO_RE.match(str(c)) and isinstance(lst, list):
-                        eqs = [[str(v or "")[:40] for v in (e + [""] * 5)[:5]] for e in lst[:8] if isinstance(e, list)]
+                        eqs = [[v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v if v is not None else "")[:60]
+                                 for v in e[:11]] for e in lst[:12] if isinstance(e, list)]
+                        eqs = [e + [""] * (5 - len(e)) for e in eqs]
                         if eqs:
                             limpio_eq[str(c)] = eqs
                 valor = limpio_eq
@@ -542,9 +544,11 @@ def create_app(config=None):
                     abort(409, f"La base de clientes actual tiene {previo['n']} clientes y este archivo solo {len(valor)}; "
                                "no la reemplacé. Si es una lista de seguimiento, debe traer latitud y longitud.")
             if tipo == "coords" or (tipo in ("tiers", "equipos") and len(valor) < 1000 and not b.get("completa")):
-                # coordenadas: se suman; Tier: un archivo completo reemplaza, una lista corta solo actualiza a sus clientes
+                # coordenadas: se suman; Tier: un archivo completo reemplaza, una lista corta solo actualiza a sus clientes;
+                # equipos: una lista corta (p. ej. Cero compra) solo agrega clientes nuevos, no pisa la base completa de Equipo frío
                 previo = cn.uno("SELECT datos FROM seg_bases WHERE tipo = ?", (tipo,))
-                valor = {**(json.loads(previo["datos"]) if previo else {}), **valor}
+                previo = json.loads(previo["datos"]) if previo else {}
+                valor = {**valor, **previo} if tipo == "equipos" else {**previo, **valor}
             archivo = str(b.get("name") or "")[:200]
             cn.q("INSERT INTO seg_bases (tipo, archivo, cargado, n, datos) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT (tipo) DO UPDATE SET archivo = excluded.archivo, cargado = excluded.cargado, "
