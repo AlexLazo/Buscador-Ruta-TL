@@ -217,7 +217,8 @@ def limpio(x):
     return None if t in ("", "None", "null", "nan") else t
 
 
-NCAMPOS = 13          # código, nombre, SP, día, frecuencia, subcanal, dirección, cajas 3M, despacho gratis, cajas Beer, cajas Nabs, drop size, otros datos
+NCAMPOS = 14          # código, nombre, SP, día, frecuencia, subcanal, dirección, cajas 3M, despacho gratis, cajas Beer, cajas Nabs, drop size, otros datos, teléfono
+EXTRAS = 12           # posición de «otros datos» ({etiqueta: valor})
 
 
 def extras_limpios(x):
@@ -234,7 +235,7 @@ def extras_limpios(x):
 
 def fila_limpia(r):
     r = (list(r) + [None] * NCAMPOS)[:NCAMPOS]
-    return [extras_limpios(x) if k == NCAMPOS - 1 else limpio(x) for k, x in enumerate(r)]
+    return [extras_limpios(x) if k == EXTRAS else limpio(x) for k, x in enumerate(r)]
 
 
 def clientes_limpios(lista):
